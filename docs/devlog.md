@@ -6,11 +6,11 @@ updated: 2026-12-17
 
 # 制作の記録
 
-## 段階ごとの版（git のタグ）
+## 段階ごとの版（ブランチ `milestone/…`）
 
-開き方：`git checkout <タグ>` → `npm ci && npm run dev`（v0 だけは `index.html` をブラウザで直接開く）
+開き方：`git checkout milestone/<名前>`（GitHub ではブランチ一覧から選ぶ） → `npm ci && npm run dev`（v0 だけは `index.html` をブラウザで直接開く）
 
-| タグ | 中身 |
+| ブランチ `milestone/…` | 中身 |
 |---|---|
 | `v0-canvas-old` | 11月に作りかけた前の版（ライブラリなしの Canvas・約1,800行）。動画の「ビフォー」 |
 | `v1-move` | Phaser で作り直し①：四角いキャラ2体が左右移動・ジャンプ・空中ジャンプ・台のすり抜け。場外に出ると上から戻る |

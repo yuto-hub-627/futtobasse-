@@ -1,9 +1,9 @@
 # フットバセ (Futtobasse) - 開発ドキュメント
 
-> 2026-12-17 から Phaser 3 + Vite で作り直し中。前の Canvas 版は `legacy/` とタグ `v0-canvas-old`。
+> 2026-12-17 から Phaser 3 + Vite で作り直し中。前の Canvas 版は `legacy/` とブランチ `milestone/v0-canvas-old`。
 > 公開は Cloudflare Pages（サブドメインは本人に確認中）、オンライン対戦は Cloudflare の部屋サーバー（Durable Objects + WebSocket）の予定。
 > **元ネタのゲームの名前・キャラ・ステージ・ロゴ・音・見た目は使わない**（画面やファイルに元ネタの名前を出さない）。
-> 段階ごとにタグを打ち、頼み方とおもしろいバグを `docs/devlog.md` に残す（動画の素材）。
+> 段階ごとに `milestone/…` ブランチを残し（タグはこの環境から push できないため）、頼み方とおもしろいバグを `docs/devlog.md` に残す（動画の素材）。
 
 ## 動かし方
 
