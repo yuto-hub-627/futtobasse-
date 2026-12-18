@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { TitleScene } from './TitleScene.js';
 import { BattleScene } from './BattleScene.js';
 
 // 低い解像度で描いて拡大する（ドット絵向け）
@@ -11,5 +12,5 @@ window.game = new Phaser.Game({
   backgroundColor: '#2b3a55',
   physics: { default: 'arcade', arcade: { gravity: { y: 900 }, debug: false } },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BattleScene],
+  scene: [TitleScene, BattleScene],
 });

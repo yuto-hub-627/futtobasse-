@@ -25,6 +25,9 @@ export class Fighter {
     this.airJumpsLeft = MOVE.airJumps;
     this.facing = 1;
     this.percent = 0;
+    this.stocks = 3;
+    this.invincible = 0;  // 復帰直後の無敵フレーム
+    this.frozen = false;  // カウントダウン中・試合後は動けない
     this.attack = null;   // { data, frame, hitTargets:Set }
     this.hitstun = 0;     // 吹っ飛び中の操作できないフレーム
     this.hitboxGfx = scene.add.rectangle(0, 0, 1, 1, 0xffffff, 0.45).setVisible(false).setDepth(5);
@@ -47,6 +50,9 @@ export class Fighter {
   }
 
   update() {
+    if (this.invincible > 0) { this.invincible--; this.sprite.setAlpha(this.invincible % 8 < 4 ? 0.4 : 1); }
+    else this.sprite.setAlpha(1);
+    if (this.frozen) { if (this.onGround) this.body.setVelocityX(0); this.updateEye(); return; }
     const k = this.keys;
     const onGround = this.onGround;
     if (onGround) this.airJumpsLeft = MOVE.airJumps;
@@ -145,7 +151,8 @@ export class Fighter {
   }
 
   respawn() {
-    this.sprite.setPosition(this.spawn.x, this.spawn.y - 60);
+    this.sprite.setPosition(this.scene.scale.width / 2, -10);
+    this.invincible = 120;
     this.sprite.clearTint();
     this.body.setVelocity(0, 0);
     this.percent = 0;
