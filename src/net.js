@@ -1,5 +1,6 @@
 // 部屋サーバーとの通信
-const SERVER = import.meta.env.VITE_ROOM_SERVER || 'ws://localhost:8787';
+const SERVER = import.meta.env.VITE_ROOM_SERVER
+  || (['localhost', '127.0.0.1'].includes(location.hostname) ? 'ws://localhost:8787' : 'wss://futtobase-room.yutoproduct.com');
 
 export class Net {
   constructor(role, code) {
