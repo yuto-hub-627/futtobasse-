@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { ATTACKS, knockbackPower } from './attacks.js';
 
+// スプライトシートのコマ番号（tools/make_sprites.py の FRAMES と同じ順）
+export const FRAME = Object.fromEntries(['idle0','idle1','walk0','walk1','walk2','walk3','jump','fall','jab','smash0','smash1','upper','air','spike','hurt'].map((n, i) => [n, i]));
+
 export const MOVE = {
   runSpeed: 150,
   airSpeed: 130,
@@ -9,24 +12,29 @@ export const MOVE = {
 };
 
 export class Fighter {
-  constructor(scene, x, y, color, keys, name) {
+  constructor(scene, x, y, skin, keys, name) {
     this.scene = scene;
     this.name = name;
-    this.color = color;
+    this.skin = skin; // 'red' | 'blue'
     this.spawn = { x, y };
     this.keys = keys;
-    this.sprite = scene.add.rectangle(x, y, 14, 22, color);
-    scene.physics.add.existing(this.sprite);
+    this.sprite = scene.physics.add.sprite(x, y, 'snow-' + skin, 0);
     this.body = this.sprite.body;
+    this.body.setSize(16, 28);
     this.body.setMaxVelocity(1400, 1400);
     this.airJumpsLeft = MOVE.airJumps;
     this.facing = 1;
     this.percent = 0;
     this.attack = null;   // { data, frame, hitTargets:Set }
     this.hitstun = 0;     // 吹っ飛び中の操作できないフレーム
-    this.hitboxGfx = scene.add.rectangle(0, 0, 1, 1, 0xffffff, 0.6).setVisible(false);
-    this.eye = scene.add.rectangle(x, y, 3, 3, 0x111111);
+    this.hitboxGfx = scene.add.rectangle(0, 0, 1, 1, 0xffffff, 0.45).setVisible(false).setDepth(5);
+    this.showHitbox = false; // true で当たり判定を白い四角で見せる
+    this.updateEye();
   }
+
+  // 体の中心（絵の中心とは少しずれる）
+  get cx() { return this.body.center.x; }
+  get cy() { return this.body.center.y; }
 
   get onGround() { return this.body.blocked.down || this.body.touching.down; }
 
@@ -46,11 +54,11 @@ export class Fighter {
     if (this.hitstun > 0) {
       this.hitstun--;
       this.body.setVelocityX(this.body.velocity.x * 0.985); // 空気でゆっくり減速
-      this.sprite.setFillStyle(this.hitstun % 4 < 2 ? 0xffffff : this.color);
+      if (this.hitstun % 4 < 2) this.sprite.setTintFill(0xffffff); else this.sprite.clearTint();
       this.updateEye();
       return;
     }
-    this.sprite.setFillStyle(this.color);
+    this.sprite.clearTint();
 
     // 攻撃中は動けない（空中は少しだけ動ける）
     if (this.attack) {
@@ -82,8 +90,27 @@ export class Fighter {
     this.updateEye();
   }
 
+  // 向きとコマを決める（名前は前の版の名残）
   updateEye() {
-    this.eye.setPosition(this.sprite.x + this.facing * 3, this.sprite.y - 5);
+    const flip = this.facing < 0;
+    this.sprite.setFlipX(flip);
+    this.body.setOffset(flip ? 16 : 8, 9);
+    this.sprite.setFrame(this.pickFrame());
+  }
+
+  pickFrame() {
+    const F = FRAME;
+    if (this.hitstun > 0) return F.hurt;
+    if (this.attack) {
+      const a = this.attack;
+      if (a.name === 'smash') return a.frame < a.data.startup ? F.smash0 : F.smash1;
+      if (a.frame < a.data.startup) return F.idle0;
+      return F[a.name];
+    }
+    if (!this.onGround) return this.body.velocity.y < 0 ? F.jump : F.fall;
+    const t = this.scene.time.now;
+    if (Math.abs(this.body.velocity.x) > 10) return F.walk0 + Math.floor(t / 110) % 4;
+    return F.idle0 + Math.floor(t / 500) % 2;
   }
 
   // 今出ている当たり判定（無ければ null）
@@ -92,14 +119,14 @@ export class Fighter {
     const a = this.attack.data, f = this.attack.frame;
     if (f < a.startup || f >= a.startup + a.active) return null;
     const hb = a.hitbox;
-    return new Phaser.Geom.Rectangle(this.sprite.x + hb.x * this.facing - hb.w / 2, this.sprite.y + hb.y - hb.h / 2, hb.w, hb.h);
+    return new Phaser.Geom.Rectangle(this.cx + hb.x * this.facing - hb.w / 2, this.cy + hb.y - hb.h / 2, hb.w, hb.h);
   }
 
   stepAttack() {
     const a = this.attack.data;
     this.attack.frame++;
     const box = this.activeHitbox();
-    if (box) this.hitboxGfx.setPosition(box.centerX, box.centerY).setSize(box.width, box.height).setVisible(true);
+    if (box && this.showHitbox) this.hitboxGfx.setPosition(box.centerX, box.centerY).setSize(box.width, box.height).setVisible(true);
     else this.hitboxGfx.setVisible(false);
     if (this.attack.frame >= a.startup + a.active + a.recovery) { this.attack = null; this.hitboxGfx.setVisible(false); }
   }
@@ -119,6 +146,7 @@ export class Fighter {
 
   respawn() {
     this.sprite.setPosition(this.spawn.x, this.spawn.y - 60);
+    this.sprite.clearTint();
     this.body.setVelocity(0, 0);
     this.percent = 0;
     this.hitstun = 0;
