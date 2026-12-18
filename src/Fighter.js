@@ -151,7 +151,7 @@ export class Fighter {
   }
 
   respawn() {
-    this.sprite.setPosition(this.scene.scale.width / 2, -10);
+    this.sprite.setPosition(240, -10);
     this.invincible = 120;
     this.sprite.clearTint();
     this.body.setVelocity(0, 0);

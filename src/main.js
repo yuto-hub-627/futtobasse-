@@ -6,11 +6,11 @@ import { BattleScene } from './BattleScene.js';
 window.game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  width: 480,
-  height: 270,
+  width: 1920,
+  height: 1080,
   pixelArt: true,
   backgroundColor: '#2b3a55',
   physics: { default: 'arcade', arcade: { gravity: { y: 900 }, debug: false } },
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scale: { mode: Phaser.Scale.EXPAND, autoCenter: Phaser.Scale.CENTER_BOTH },
   scene: [TitleScene, BattleScene],
 });

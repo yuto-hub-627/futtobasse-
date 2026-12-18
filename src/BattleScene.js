@@ -23,9 +23,17 @@ export class BattleScene extends Phaser.Scene {
     this.data_ = data;
     this.outbox = []; // ホストからゲストへ送る演出
     // 空（上が濃い青→下が明るい）と流れる雲
+    // 480x270 の世界を4倍で描く（ドット絵はくっきり・文字はなめらか）
+    const cam = this.cameras.main;
+    const fit = () => cam.setZoom(Math.min(this.scale.width / W, this.scale.height / H)).centerOn(W / 2, H / 2);
+    fit();
+    this.scale.on('resize', fit);
+    this.events.once('shutdown', () => this.scale.off('resize', fit));
     const sky = this.add.graphics();
     sky.fillGradientStyle(0x3d6fc4, 0x3d6fc4, 0x9cc8f0, 0x9cc8f0, 1);
-    sky.fillRect(0, 0, W, H);
+    sky.fillRect(-W, 0, W * 3, H);
+    sky.fillStyle(0x3d6fc4).fillRect(-W, -H, W * 3, H);
+    sky.fillStyle(0x9cc8f0).fillRect(-W, H, W * 3, H);
     this.clouds = [[40, 40, 0.06], [200, 70, 0.1], [360, 30, 0.04], [300, 110, 0.12]].map(([x, y, v]) =>
       Object.assign(this.add.image(x, y, 'cloud').setAlpha(0.8), { speed: v }));
 
@@ -66,19 +74,19 @@ export class BattleScene extends Phaser.Scene {
       this.physics.add.collider(f.sprite, this.floats, null, () => !f.keys.down.isDown && f.body.velocity.y >= 0);
     }
 
-    this.add.text(4, 4, this.mode === 'local' ? '1P: WASD＋Space   2P: 矢印＋Enter' : `部屋 ${this.net.code}　WASD/矢印＋Space/Enter`, { fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3 });
+    this.add.text(4, 4, this.mode === 'local' ? '1P: WASD＋Space   2P: 矢印＋Enter' : `部屋 ${this.net.code}　WASD/矢印＋Space/Enter`, { resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3 });
     // 画面下の％とストック
     this.percentTexts = [];
     this.stockIcons = [];
     this.fighters.forEach((f, i) => {
       const x = W / 2 + (i === 0 ? -70 : 70);
-      this.add.text(x, 228, f.name, { fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3 }).setOrigin(0.5);
-      this.percentTexts.push(this.add.text(x, 244, '', { fontSize: '20px', color: '#ffffff', fontStyle: 'bold', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5));
+      this.add.text(x, 228, f.name, { resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3 }).setOrigin(0.5);
+      this.percentTexts.push(this.add.text(x, 244, '', { resolution: 4, fontSize: '20px', color: '#ffffff', fontStyle: 'bold', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5));
       this.stockIcons.push([0, 1, 2].map(n => this.add.image(x - 12 + n * 12, 262, 'snow-' + f.skin, 0).setScale(0.35).setCrop(4, 6, 32, 20)));
     });
-    this.timerText = this.add.text(W / 2, 14, '', { fontSize: '16px', fontStyle: 'bold', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5);
-    this.bigText = this.add.text(W / 2, 90, '', { fontSize: '40px', fontStyle: 'bold', color: '#ffe680', stroke: '#1e1e2e', strokeThickness: 8 }).setOrigin(0.5).setDepth(10);
-    this.subText = this.add.text(W / 2, 130, '', { fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5).setDepth(10);
+    this.timerText = this.add.text(W / 2, 14, '', { resolution: 4, fontSize: '16px', fontStyle: 'bold', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5);
+    this.bigText = this.add.text(W / 2, 90, '', { resolution: 4, fontSize: '40px', fontStyle: 'bold', color: '#ffe680', stroke: '#1e1e2e', strokeThickness: 8 }).setOrigin(0.5).setDepth(10);
+    this.subText = this.add.text(W / 2, 130, '', { resolution: 4, fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5).setDepth(10);
     this.hitlag = 0;
     this.timeLeft = GAME_SECONDS;
     this.lastSent = '';
