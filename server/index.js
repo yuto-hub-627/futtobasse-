@@ -17,6 +17,7 @@ export default {
 export class Room extends DurableObject {
   async fetch(req) {
     const role = new URL(req.url).searchParams.get('role'); // host | guest
+    if (role !== 'host' && role !== 'guest') return new Response('bad role', { status: 400 });
     const others = this.ctx.getWebSockets();
     if (role === 'host' && others.length > 0) return this.reject('この部屋はもう使われています');
     if (role === 'guest' && this.ctx.getWebSockets('host').length === 0) return this.reject('部屋が見つかりません');
@@ -43,6 +44,7 @@ export class Room extends DurableObject {
   }
 
   async webSocketClose(ws) {
+    try { ws.close(); } catch {}
     for (const other of this.ctx.getWebSockets()) if (other !== ws) { other.send(JSON.stringify({ t: 'left' })); }
   }
 }
