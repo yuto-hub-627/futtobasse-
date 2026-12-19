@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { Net } from './net.js';
 
+import { settings, configure, labels } from './input.js';
+import frames from './characters/frames.json';
+
 const W = 480, H = 270;
 
 export class TitleScene extends Phaser.Scene {
@@ -28,8 +31,8 @@ export class TitleScene extends Phaser.Scene {
     this.clouds = [[60, 50, 0.08], [300, 30, 0.05], [420, 90, 0.1]].map(([x, y, v]) =>
       Object.assign(this.add.image(x, y, 'cloud').setAlpha(0.8), { speed: v }));
     this.add.image(W / 2, 200, 'island').setOrigin(0.5, 0);
-    const red = this.add.sprite(W / 2 - 50, 182, 'snow-red', 10);
-    const blue = this.add.sprite(W / 2 + 50, 182, 'snow-blue', 9).setFlipX(true);
+    const red = this.add.sprite(W / 2 - 50, 182, 'snow-red', frames.smash1);
+    const blue = this.add.sprite(W / 2 + 50, 182, 'snow-blue', frames.smash0).setFlipX(true);
     this.tweens.add({ targets: [red, blue], y: '-=3', yoyo: true, repeat: -1, duration: 500 });
 
     const title = this.add.text(W / 2, 70, 'フットバセ', {
@@ -39,17 +42,32 @@ export class TitleScene extends Phaser.Scene {
     this.add.text(W / 2, 108, 'ゆきだるま ふっとばし たいせん', { resolution: 4, fontSize: '11px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3 }).setOrigin(0.5);
 
     // メニュー
-    this.items = ['1台で対戦', '部屋を作る（オンライン）', '部屋に入る（オンライン）'];
+    this.items = ['1台で対戦', '部屋を作る（オンライン）', '部屋に入る（オンライン）', 'キー設定'];
     this.cursor = 0;
-    this.menuTexts = this.items.map((t, i) => this.add.text(W / 2, 128 + i * 16, t, { resolution: 4, fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5));
+    this.menuTexts = this.items.map((t, i) => this.add.text(W / 2, 123 + i * 15, t, { resolution: 4, fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5));
     this.msg = this.add.text(W / 2, 128, '', { resolution: 4, fontSize: '13px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 4, align: 'center' }).setOrigin(0.5).setVisible(false);
     this.mode = 'menu';
     this.code = '';
     this.drawMenu();
-    this.add.text(W / 2, 255, '1P: WASD 移動・ジャンプ ／ Space 攻撃      2P: 矢印 ／ Enter 攻撃', {
+    this.add.text(W / 2, 255, '上下で選択　Enter で決定　／　操作は「キー設定」で確認', {
       resolution: 4, fontSize: '9px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3,
     }).setOrigin(0.5);
 
+    this.panel = this.add.container(240,135).setDepth(5).setVisible(false);
+    this.panel.add(this.add.rectangle(0,0,348,244,0x172947,0.98));
+    this.rows = [];
+    const line = (x,y,size) => {
+      const t = this.add.text(x,y,'',{resolution:4,fontSize:size+'px',color:'#ffffff'}).setOrigin(0.5);
+      this.panel.add(t);
+      return t;
+    };
+    line(0,-103,15).setText('キー設定');
+    for (const [i,x] of [-81,81].entries()) {
+      line(x,-82,12).setText((i+1)+'P').setColor(i ? '#91caff' : '#ff9999');
+      this.rows.push(labels.slice(0,9).map((_,j) => line(x,-64+j*16,11)));
+    }
+    this.restore = line(0,84,11);
+    this.help = line(0,105,10);
     this.input.keyboard.on('keydown', (e) => this.onKey(e));
   }
 
@@ -60,11 +78,44 @@ export class TitleScene extends Phaser.Scene {
 
   showMsg(text) { this.msg.setText(text); this.drawMenu(); }
 
+  drawSettings() {
+    this.panel.setVisible(true);
+    this.rows.forEach((rows,i) => rows.forEach((text,j) => {
+      const selected = i === this.player && j === this.row;
+      const key = settings[i][j];
+      const value = j === 8 ? (key ? 'ON' : 'OFF') : key.replace(/^Key|^Digit/,'');
+      text.setText(labels[j] + '　' + (selected && this.listening ? '…' : value))
+        .setColor(selected ? '#ffe680' : '#ffffff');
+    }));
+    this.restore.setText(labels[9]).setColor(this.row === 9 ? '#ffe680' : '#ffffff');
+    this.help.setText(this.listening ? '割り当てるキーを押す　Esc で取消' : '矢印で選択　Enter で変更　Esc でもどる');
+  }
+
   onKey(e) {
+    if (e.repeat) return;
+    if (this.mode === 'settings') {
+      e.preventDefault();
+      if (e.key === 'Escape' && !this.listening) {
+        this.panel.setVisible(false);
+        this.mode = 'menu';
+        return this.drawMenu();
+      }
+      if (this.listening) {
+        if (e.key !== 'Escape' && e.code) configure(this.player,this.row,e.code);
+        this.listening = false;
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') this.player ^= 1;
+      else if (e.key === 'ArrowUp') this.row = (this.row+9)%10;
+      else if (e.key === 'ArrowDown') this.row = (this.row+1)%10;
+      else if (e.key === 'Enter') {
+        if (this.row < 8) this.listening = true;
+        else configure(this.player,this.row);
+      }
+      return this.drawSettings();
+    }
     const k = e.key;
     if (this.mode === 'menu') {
-      if (k === 'ArrowUp' || k === 'w' || k === 'W') this.cursor = (this.cursor + 2) % 3;
-      if (k === 'ArrowDown' || k === 's' || k === 'S') this.cursor = (this.cursor + 1) % 3;
+      if (k === 'ArrowUp' || k === 'w' || k === 'W') this.cursor = (this.cursor + 3) % 4;
+      if (k === 'ArrowDown' || k === 's' || k === 'S') this.cursor = (this.cursor + 1) % 4;
       if (k === 'Enter' || k === ' ') return this.choose();
       return this.drawMenu();
     }
@@ -78,6 +129,12 @@ export class TitleScene extends Phaser.Scene {
   }
 
   choose() {
+    if (this.cursor === 3) {
+      this.mode = 'settings';
+      this.row = this.player = 0;
+      this.listening = false;
+      return this.drawSettings();
+    }
     if (this.cursor === 0) return this.scene.start('battle', { mode: 'local' });
     if (this.cursor === 1) return this.connect('host', String(Math.floor(1000 + Math.random() * 9000)));
     this.mode = 'join'; this.code = '';

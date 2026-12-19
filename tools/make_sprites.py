@@ -2,7 +2,7 @@
 使い方: python3 tools/make_sprites.py  → public/assets/ に出力
 """
 from PIL import Image
-import math, os, random
+import json, math, os, random
 
 OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'assets')
 FW, FH = 40, 40  # 1コマの大きさ
@@ -55,11 +55,42 @@ FRAMES = [  # 名前, 引数
  ('air', {'front':(7,2),'back':(-4,-4),'tail':1}),
  ('spike', {'front':(-2,8),'back':(-3,7)}),
  ('hurt', {'hurt':True,'front':(-6,-8),'back':(4,-9),'lean':-1}),
+ ('crouch',dict(squash=4,front=(-2,4),back=(1,4))),
+ ('low',dict(squash=4,lean=1,front=(8,6))),
+ ('sweep',dict(squash=3,lean=1,front=(8,6),back=(-4,8))),
+ ('back',dict(lean=-1,front=(-21,-5),back=(-2,-3))),
+ ('guard',dict(squash=2,front=(-3,-7),back=(2,-6))),
+ ('grab',dict(lean=2,front=(7,-6),back=(24,5))),
+ ('throw',dict(lean=2,front=(7,-12),back=(1,5),tail=1)),
+ ('ledge',dict(front=(1,-13),back=(17,-14),bob=1)),
+ ('helpless',dict(front=(-2,6),back=(2,8),lean=-1,tail=1)),
+ ('dizzy',dict(hurt=True,squash=2,front=(1,5),back=(1,6),lean=2)),
+ ('head',dict(bob=-4,squash=-2,front=(0,4),back=(0,5))),
+ ('raise',dict(front=(-3,-20),back=(1,-18),squash=-1)),
+ ('spin',dict(squash=4,front=(-7,-1),back=(4,0),bob=-4)),
+ ('dash',dict(lean=4,squash=2,front=(0,-3),back=(-5,3))),
+ ('ball',{}), ('wave',{}),
 ]
+
+def projectile(name, main):
+    img=Image.new('RGBA',(FW,FH),CLEAR)
+    p=img.load()
+    if name=='ball':
+        ell(p,20,20,4,4,SHADE)
+        ell(p,19,19,3,3,WHITE)
+    else:
+        for x,r in ((14,3),(19,6),(24,4)):
+            ell(p,x,25-r,3,r,SHADE)
+            ell(p,x,24-r,2,r-1,WHITE)
+            p[x,24]=main
+    outline(img)
+    return img
 
 def sheet(main, dark, name):
     img=Image.new('RGBA',(FW*len(FRAMES),FH),CLEAR)
-    for i,(_,kw) in enumerate(FRAMES): img.alpha_composite(snowman(main,dark,**kw),(i*FW,0))
+    for i,(pose,kw) in enumerate(FRAMES):
+        frame = projectile(pose,main) if pose in ('ball','wave') else snowman(main,dark,**kw)
+        img.alpha_composite(frame,(i*FW,0))
     img.save(os.path.join(OUT, name))
 
 def stage():
@@ -89,5 +120,8 @@ if __name__=='__main__':
     os.makedirs(OUT, exist_ok=True)
     sheet((226,60,60,255),(160,30,40,255),'snow-red.png')
     sheet((60,120,230,255),(30,70,160,255),'snow-blue.png')
+    with open(os.path.join(OUT,'..','..','src','characters','frames.json'),'w',encoding='utf8') as f:
+        json.dump({pose:i for i,(pose,_) in enumerate(FRAMES)},f,indent=2)
+        f.write('\n')
     stage()
     print('frames:', [n for n,_ in FRAMES])

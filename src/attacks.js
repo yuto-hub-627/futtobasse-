@@ -1,15 +1,69 @@
-// 技のデータ。数字を変えるだけで調整できる
-// startup/active/recovery はフレーム数（60fps）。hitbox はキャラの中心から見た位置（向きで左右反転）
-// knockback = base + 受けた側の％ × growth。angle は度（0=前、90=真上、-90=真下）
-export const ATTACKS = {
-  jab:    { startup: 3,  active: 3, recovery: 8,  damage: 3,  base: 90,  growth: 1.2, angle: 30,  hitbox: { x: 13, y: -2,  w: 14, h: 10 } },
-  smash:  { startup: 12, active: 4, recovery: 20, damage: 12, base: 130, growth: 3.6, angle: 35,  hitbox: { x: 15, y: -2,  w: 18, h: 12 } },
-  upper:  { startup: 6,  active: 4, recovery: 14, damage: 8,  base: 140, growth: 3.0, angle: 85,  hitbox: { x: 2,  y: -18, w: 18, h: 14 } },
-  air:    { startup: 5,  active: 5, recovery: 10, damage: 7,  base: 110, growth: 2.6, angle: 40,  hitbox: { x: 11, y: 0,   w: 16, h: 16 } },
-  spike:  { startup: 9,  active: 4, recovery: 16, damage: 10, base: 100, growth: 2.8, angle: -80, hitbox: { x: 0,  y: 16,  w: 16, h: 12 } },
-};
+import frames from './characters/frames.json' with { type: 'json' }
 
-// 吹っ飛びの強さ（px/秒）
-export function knockbackPower(attack, percent) {
-  return attack.base + percent * attack.growth;
+export const combat = {
+  shoot(owner, name) {
+    if (name === 'ball' && this.shots.some(s => s.name === name)) return
+    const data = owner.stats.moves[name]
+    for (const dir of name === 'ball' ? [owner.facing] : [-1,1]) {
+      this.shots.push({owner,name,data,dir,x:owner.cx+dir*10,y:owner.cy+(name==='ball' ? -2 : 8),life:data.life})
+    }
+  },
+
+  strike(owner,target,data,dir,blockable = true) {
+    if (!blockable) target.guard = false
+    const power = target.takeHit(data,data.reverse ? -dir : dir)
+    this.hitlag = Math.min(12,3+Math.floor(data.damage/2))
+    this.physics.pause()
+    this.fx({t:'shake', d:80+data.damage*6, i:Math.min(0.02,power/40000)})
+  },
+
+  checkBox(owner, data, x, y, dir, spent) {
+    const [dx,dy,w,h] = data.box
+    x += dx*dir
+    y += dy
+    this.boxes.push([x,y,w,h])
+    const target = this.fighters.find(f => f !== owner)
+    if (spent || target.immune || !target.body.enable ||
+        Math.abs(target.cx-x) > (target.body.width+w)/2 ||
+        Math.abs(target.cy-y) > (target.body.height+h)/2) return false
+    if (data === owner.stats.moves.grab) {
+      if (target.ledge || target.heldBy) return false
+      owner.grab(target)
+    } else this.strike(owner,target,data,data.both ? Math.sign(target.cx-owner.cx) || dir : dir)
+    return true
+  },
+
+  collisions() {
+    this.boxes = []
+    for (const f of this.fighters) {
+      const a = f.attack, m = a?.data
+      if (!m?.box || a.frame < m.startup || a.frame >= m.startup+m.active) continue
+      const data = a.charge ? {...m,damage:m.damage*(1+f.stats.bonus*a.charge/f.stats.charge)} : m
+      if (this.checkBox(f,data,f.cx,f.cy,f.facing,a.hit)) a.hit = true
+    }
+    this.shots = this.shots.filter(s => {
+      s.x += s.dir*s.data.speed/60
+      return --s.life > 0 && !this.checkBox(s.owner,s.data,s.x,s.y,s.dir,false)
+    })
+    this.drawCombat(this.shots.map(s => [s.x,s.y,s.owner.skin,s.data.pose,s.dir]),
+      this.fighters.map(f => [f.cx,f.cy,f.barrier]),this.boxes)
+  },
+
+  drawCombat(shots, shields, boxes) {
+    this.visuals = { shots, shields, boxes }
+    const g = this.effects.clear()
+    shields.forEach(([x,y,r],i) => {
+      if (!r) return
+      g.fillStyle(i ? 0x328fff : 0xff5050,0.4).fillCircle(x,y,r)
+      g.lineStyle(1,0xffffff,0.9).strokeCircle(x,y,r)
+    })
+    this.projectiles.forEach(sp => sp.setVisible(false))
+    shots.forEach(([x,y,skin,pose,dir],i) => {
+      const sp = this.projectiles[i] ??= this.add.image(x,y,'snow-'+skin).setDepth(2)
+      sp.setTexture('snow-'+skin,frames[pose]).setPosition(x,y).setVisible(true).setFlipX(dir<0)
+    })
+    if (this.showHitbox) {
+      for (const [x,y,w,h] of boxes) g.fillStyle(0xffffff,0.45).fillRect(x-w/2,y-h/2,w,h)
+    }
+  },
 }

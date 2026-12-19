@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Fighter } from './Fighter.js';
-import { KEYS, RemoteKey, EitherKey } from './net.js';
+import { Pad } from './input.js';
+import { combat } from './attacks.js';
 
 const W = 480, H = 270;
 const GAME_SECONDS = 180;
@@ -52,18 +53,16 @@ export class BattleScene extends Phaser.Scene {
       p.body.checkCollision.right = false;
     }
 
-    const kb = this.input.keyboard;
-    const K = Phaser.Input.Keyboard.KeyCodes;
-    const wasd = kb.addKeys({ up: K.W, left: K.A, down: K.S, right: K.D, attack: K.SPACE });
-    const arrows = kb.addKeys({ up: K.UP, left: K.LEFT, down: K.DOWN, right: K.RIGHT, attack: K.ENTER });
-    const remote = () => Object.fromEntries(KEYS.map(k => [k, new RemoteKey()]));
-    let keys1 = wasd, keys2 = arrows;
-    if (this.mode !== 'local') {
-      // オンラインはどちらのキーでも自分のキャラを動かせる
-      this.myKeys = Object.fromEntries(KEYS.map(k => [k, new EitherKey(wasd[k], arrows[k])]));
-      keys1 = this.mode === 'host' ? this.myKeys : remote();
-      keys2 = remote();
-    }
+    Object.assign(this, combat);
+    this.shots = [];
+    this.projectiles = [];
+    this.effects = this.add.graphics().setDepth(5);
+    this.showHitbox = new URLSearchParams(location.search).get('hitbox') === '1';
+    this.visuals = { shots:[], shields:[], boxes:[] };
+    this.lastBits = this.snap = null;
+    const keys1 = new Pad(this, 0);
+    const keys2 = new Pad(this, this.mode === 'local' ? 1 : undefined);
+    this.myKeys = keys1;
     this.fighters = [
       new Fighter(this, W / 2 - 60, 160, 'red', keys1, this.mode === 'host' ? 'あなた' : '1P'),
       new Fighter(this, W / 2 + 60, 160, 'blue', keys2, this.mode === 'guest' ? 'あなた' : '2P'),
@@ -71,10 +70,10 @@ export class BattleScene extends Phaser.Scene {
     this.fighters[1].facing = -1; this.fighters[1].updateEye();
     for (const f of this.fighters) {
       this.physics.add.collider(f.sprite, this.solids);
-      this.physics.add.collider(f.sprite, this.floats, null, () => !f.keys.down.isDown && f.body.velocity.y >= 0);
+      this.physics.add.collider(f.sprite, this.floats, null, () => !f.drop && f.body.velocity.y >= 0);
     }
 
-    this.add.text(4, 4, this.mode === 'local' ? '1P: WASD＋Space   2P: 矢印＋Enter' : `部屋 ${this.net.code}　WASD/矢印＋Space/Enter`, { resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3 });
+    this.add.text(4, 4, this.mode === 'local' ? '1P 赤　／　2P 青' : `部屋 ${this.net.code}　1P のキー設定`, { resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3 });
     // 画面下の％とストック
     this.percentTexts = [];
     this.stockIcons = [];
@@ -89,7 +88,7 @@ export class BattleScene extends Phaser.Scene {
     this.subText = this.add.text(W / 2, 130, '', { resolution: 4, fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5).setDepth(10);
     this.hitlag = 0;
     this.timeLeft = GAME_SECONDS;
-    this.lastSent = '';
+    this.physics.resume();
     if (this.mode !== 'local') this.setupNet();
     if (this.mode === 'guest') {
       for (const f of this.fighters) { f.frozen = true; f.body.enable = false; }
@@ -111,7 +110,7 @@ export class BattleScene extends Phaser.Scene {
     };
     net.on('left', () => leave('相手が抜けました')).on('close', () => leave('通信が切れました'));
     if (this.mode === 'host') {
-      net.on('in', (m) => KEYS.forEach((k, i) => this.fighters[1].keys[k].set(!!(m.k & (1 << i)))));
+      net.on('in', m => this.fighters[1].pad.receive(m.k, m.p));
     } else {
       net.on('s', (m) => { this.snap = m; for (const e of m.ev) this.playFx(e); });
       net.on('restart', () => this.scene.restart(this.data_));
@@ -141,7 +140,8 @@ export class BattleScene extends Phaser.Scene {
     const r = (v) => Math.round(v * 10) / 10;
     this.net.send({
       t: 's',
-      f: this.fighters.map(f => [r(f.sprite.x), r(f.sprite.y), f.sprite.frame.name, f.sprite.flipX ? 1 : 0, r(f.sprite.alpha), f.sprite.isTinted ? 1 : 0, f.sprite.visible ? 1 : 0, Math.floor(f.percent), f.stocks]),
+      f: this.fighters.map(f => [r(f.sprite.x), r(f.sprite.y), f.sprite.frame.name, f.sprite.flipX ? 1 : 0, r(f.sprite.alpha), f.sprite.isTinted ? 1 : 0, f.sprite.visible ? 1 : 0, Math.floor(f.percent), f.stocks, f.sprite.angle]),
+      visuals: this.visuals,
       time: this.timeLeft,
       big: [this.bigText.text, this.bigText.alpha, this.bigText.style.color],
       sub: this.subText.text,
@@ -153,18 +153,24 @@ export class BattleScene extends Phaser.Scene {
 
   // ゲスト：届いた様子を画面に反映し、自分のキーを送る
   guestUpdate() {
-    const bits = KEYS.reduce((b, k, i) => b | (this.myKeys[k].isDown ? 1 << i : 0), 0);
-    if (bits !== this.lastBits) { this.net.send({ t: 'in', k: bits }); this.lastBits = bits; }
+    const pad = this.myKeys;
+    const k = pad.bits(pad.held), p = pad.bits(pad.pending);
+    if (k !== this.lastBits || p) {
+      this.net.send({ t:'in', k, p });
+      this.lastBits = k;
+      pad.pending = 0;
+    }
     const m = this.snap;
     if (!m) return;
-    m.f.forEach(([x, y, frame, flip, alpha, tint, vis, pct, stocks], i) => {
+    m.f.forEach(([x, y, frame, flip, alpha, tint, vis, pct, stocks, angle], i) => {
       const f = this.fighters[i], sp = f.sprite;
       const far = Math.abs(sp.x - x) + Math.abs(sp.y - y) > 60;
       sp.setPosition(far ? x : sp.x + (x - sp.x) * 0.6, far ? y : sp.y + (y - sp.y) * 0.6);
-      sp.setFrame(frame).setFlipX(!!flip).setAlpha(alpha).setVisible(!!vis);
+      sp.setAngle(angle).setFrame(frame).setFlipX(!!flip).setAlpha(alpha).setVisible(!!vis);
       if (tint) sp.setTintFill(0xffffff); else sp.clearTint();
       f.percent = pct; f.stocks = stocks;
     });
+    this.drawCombat(m.visuals.shots,m.visuals.shields,m.visuals.boxes);
     this.timeLeft = m.time;
     this.bigText.setText(m.big[0]).setAlpha(m.big[1]).setColor(m.big[2]);
     this.subText.setText(m.st === 'result' && m.sub ? 'ホストが Enter でもう一度　／　Esc でタイトル' : m.sub);
@@ -192,6 +198,7 @@ export class BattleScene extends Phaser.Scene {
   ko(f) {
     // 飛んでいった場所で光る
     this.fx({ t: 'ko', x: Phaser.Math.Clamp(f.cx, 8, W - 8), y: Phaser.Math.Clamp(f.cy, 8, H - 8), skin: f.skin });
+    f.release();
     f.stocks--;
     if (f.stocks <= 0) {
       f.sprite.setVisible(false); f.frozen = true; f.body.enable = false;
@@ -234,24 +241,9 @@ export class BattleScene extends Phaser.Scene {
       if (this.timeLeft <= 0) { this.timeLeft = 0; this.finish(); }
     }
 
-    // 当たり判定
-    for (const a of this.fighters) {
-      const box = a.activeHitbox();
-      if (!box) continue;
-      for (const d of this.fighters) {
-        if (d === a || a.attack.hitTargets.has(d) || d.invincible > 0 || !d.body.enable) continue;
-        if (Phaser.Geom.Intersects.RectangleToRectangle(box, new Phaser.Geom.Rectangle(d.body.x, d.body.y, d.body.width, d.body.height))) {
-          a.attack.hitTargets.add(d);
-          const atk = a.attack.data;
-          const power = d.takeHit(a, atk);
-          this.hitlag = Math.min(12, 3 + Math.floor(atk.damage / 2));
-          this.physics.pause();
-          this.fx({ t: 'shake', d: 80 + atk.damage * 6, i: Math.min(0.02, power / 40000) });
-        }
-      }
-    }
-
-    for (const [i, f] of this.fighters.entries()) {
+    if (this.state !== 'playing') { this.drawHud(); return; }
+    this.collisions();
+    for (const f of this.fighters) {
       const x = f.cx, y = f.cy;
       if (f.body.enable && (x < BLAST.left || x > BLAST.right || y < BLAST.top || y > BLAST.bottom)) this.ko(f);
     }
