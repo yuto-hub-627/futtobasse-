@@ -38,8 +38,7 @@ export const combat = {
     for (const f of this.fighters) {
       const a = f.attack, m = a?.data
       if (!m?.box || a.frame < m.startup || a.frame >= m.startup+m.active) continue
-      const data = a.charge ? {...m,damage:m.damage*(1+f.stats.bonus*a.charge/f.stats.charge)} : m
-      if (this.checkBox(f,data,f.cx,f.cy,f.facing,a.hit)) a.hit = true
+      if (this.checkBox(f,m,f.cx,f.cy,f.facing,a.hit)) a.hit = true
     }
     this.shots = this.shots.filter(s => {
       s.x += s.dir*s.data.speed/60

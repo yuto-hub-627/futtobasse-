@@ -1,7 +1,7 @@
 """ドット絵をコードで描いて PNG に書き出す（AI が描いた絵の元データ）
 使い方: python3 tools/make_sprites.py  → public/assets/ に出力
 """
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 import json, math, os, random
 
 OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'assets')
@@ -21,13 +21,14 @@ def outline(img, col=BLACK):
         for x in range(w):
             if s[x,y][3]==0 and any(0<=x+dx<w and 0<=y+dy<h and s[x+dx,y+dy][3] for dx,dy in((1,0),(-1,0),(0,1),(0,-1))): d[x,y]=col
 
-def snowman(main, dark, bob=0, squash=0, back=(0,0), front=(0,0), lean=0, hurt=False, tail=0):
+def snowman(main, dark, bob=0, squash=0, back=(0,0), front=(0,0), lean=0, hurt=False, tail=0, hands=None):
     """右向き。back/front はグローブの位置（体の中心からのずれ）"""
     img=Image.new('RGBA',(FW+2*PAD,FH+2*PAD),CLEAR); p=img.load()
     bx, by = 16+lean+PAD, 29+bob+PAD
-    ell(p, bx-9+back[0], by-4+back[1], 3, 3, dark)  # 奥のグローブ
+    if not hands: ell(p, bx-9+back[0], by-4+back[1], 3, 3, dark)  # 奥のグローブ
     ell(p, bx+1, by+squash, 9+squash, 8-squash, SHADE); ell(p, bx, by-1+squash, 8+squash, 7-squash, WHITE)
     hx, hy = bx+lean, by-13+squash
+    if hands and squash >= 3: hy += squash-2
     ell(p, hx+1, hy, 8, 7.5, SHADE); ell(p, hx+0.5, hy-0.5, 7.2, 6.8, WHITE)
     for x in range(int(hx-7), int(hx+9)): p[x,int(hy-5)]=main; p[x,int(hy-4)]=dark  # ハチマキ
     for i in range(4): p[int(hx-8-i//2), int(hy-4+i+tail*(i%2))]=main
@@ -39,8 +40,18 @@ def snowman(main, dark, bob=0, squash=0, back=(0,0), front=(0,0), lean=0, hurt=F
             p[int(ex),int(hy-1)]=BLACK; p[int(ex),int(hy)]=BLACK
         p[int(hx-3),int(hy-2)]=BLACK; p[int(hx+4),int(hy-2)]=BLACK
     for i in range(3): p[int(hx+5+i), int(hy+2)]=ORANGE
-    ell(p, bx+10+front[0], by-2+front[1], 3, 3, main)  # 手前のグローブ
-    p[int(bx+9+front[0]), int(by-3+front[1])]=WHITE
+    if not hands: ell(p, bx+10+front[0], by-2+front[1], 3, 3, main)  # 手前のグローブ
+    if not hands: p[int(bx+9+front[0]), int(by-3+front[1])]=WHITE
+    if hands:
+        # 攻撃中は奥の手も体の前に出す。手の座標は40角の左上基準。
+        for i in range(6):
+            y = int(hy-4+tail*i/5)
+            x = int(hx-7-i)
+            p[x,y],p[x,y+1] = main,dark
+        for (x,y),color in zip(hands,(dark,main)):
+            ell(p,x+PAD,y+PAD,3.5,3.5,BLACK)
+            ell(p,x+PAD,y+PAD,3,3,color)
+            p[x+PAD-1,y+PAD-2]=WHITE
     outline(img); return img.crop((PAD,PAD,PAD+FW,PAD+FH))
 
 FRAMES = [  # 名前, 引数
@@ -50,27 +61,82 @@ FRAMES = [  # 名前, 引数
  ('jump', {'bob':-1,'squash':-1,'front':(-1,-6),'back':(1,-6),'tail':1}),
  ('fall', {'front':(0,-8),'back':(0,-8),'tail':1}),
  ('jab', {'front':(7,-2),'lean':1}),
- ('smash0', {'front':(-6,0),'lean':-2}), ('smash1', {'front':(9,-2),'lean':2,'squash':1}),
+ ('windup', {'front':(-6,0),'lean':-2}),
  ('upper', {'front':(-2,-16),'bob':-1}),
- ('air', {'front':(7,2),'back':(-4,-4),'tail':1}),
  ('spike', {'front':(-2,8),'back':(-3,7)}),
  ('hurt', {'hurt':True,'front':(-6,-8),'back':(4,-9),'lean':-1}),
  ('crouch',dict(squash=4,front=(-2,4),back=(1,4))),
- ('low',dict(squash=4,lean=1,front=(8,6))),
  ('sweep',dict(squash=3,lean=1,front=(8,6),back=(-4,8))),
- ('back',dict(lean=-1,front=(-21,-5),back=(-2,-3))),
  ('guard',dict(squash=2,front=(-3,-7),back=(2,-6))),
  ('grab',dict(lean=2,front=(7,-6),back=(24,5))),
  ('throw',dict(lean=2,front=(7,-12),back=(1,5),tail=1)),
  ('ledge',dict(front=(1,-13),back=(17,-14),bob=1)),
  ('helpless',dict(front=(-2,6),back=(2,8),lean=-1,tail=1)),
  ('dizzy',dict(hurt=True,squash=2,front=(1,5),back=(1,6),lean=2)),
- ('head',dict(bob=-4,squash=-2,front=(0,4),back=(0,5))),
  ('raise',dict(front=(-3,-20),back=(1,-18),squash=-1)),
- ('spin',dict(squash=4,front=(-7,-1),back=(4,0),bob=-4)),
- ('dash',dict(lean=4,squash=2,front=(0,-3),back=(-5,3))),
  ('ball',{}), ('wave',{}),
 ]
+
+# 傾き、つぶれ、上下移動、奥の手、手前の手、ハチマキの先の高低差
+MOTIONS = {
+    'one': ('弱① ジャブ', [
+        (-1,1,0, 8,23, 21,24, 2), (1,0,0, 10,24, 30,21,-2),
+        (2,1,0, 12,23, 32,23,-3), (0,1,0, 9,22, 25,24, 1)]),
+    'two': ('弱② クロス', [
+        (-1,2,0, 6,25, 25,21, 3), (2,-1,0, 32,20, 16,25,-3),
+        (3,1,0, 34,18, 14,27,-2), (1,1,0, 21,22, 24,26, 2)]),
+    'side': ('前 ストレート', [
+        (-2,3,0, 22,22, 5,28, 4), (3,0,0, 11,26, 34,20,-4),
+        (4,2,0, 9,29, 35,23,-3), (2,2,0, 10,25, 27,26, 2)]),
+    'back': ('後ろ 肘打ち', [
+        (2,2,0, 17,22, 28,23, 3), (-1,0,0, 6,22, 23,25,-2),
+        (-2,1,0, 5,19, 20,26,-4), (-1,2,0, 9,25, 24,23, 2)]),
+    'up': ('上 突き上げ', [
+        (1,4,0, 8,31, 26,31,-3), (0,-2,-4, 8,6, 26,6, 5),
+        (0,-1,-5, 6,10, 28,10, 4), (0,2,0, 7,22, 27,22,-2)]),
+    'low': ('下 地面叩き', [
+        (0,-1,0, 6,13, 28,13, 4), (0,4,0, 5,34, 31,34,-5),
+        (1,4,0, 5,35, 33,35,-3), (0,3,0, 8,29, 27,29, 1)]),
+    'neutralAir': ('空N 回転', [
+        (1,2,-3, 6,19, 29,19, 3), (2,2,-8, 12,20, 28,20,-2),
+        (2,2,-6, 10,25, 30,17,-4), (1,1,-2, 7,24, 28,23, 3)]),
+    'frontAir': ('空前 振り下ろし', [
+        (-1,-1,-1, 8,24, 19,5, 4), (3,1,-2, 11,20, 32,24,-4),
+        (4,3,-2, 12,16, 28,34,-5), (2,2,-1, 9,22, 24,30, 1)]),
+    'backAir': ('空後 両手押し', [
+        (2,2,-2, 17,18, 20,26, 4), (-1,0,-2, 5,16, 5,24,-3),
+        (-1,-1,-1, 5,13, 6,26, 4), (0,1,-2, 10,19, 14,26, 3)]),
+    'upAir': ('空上 頭突き', [
+        (2,4,0, 9,20, 28,20,-3), (0,-2,-5, 8,30, 26,30, 6),
+        (-1,-1,-4, 6,26, 26,27, 5), (0,1,-2, 7,21, 28,22,-2)]),
+    'downAir': ('空下 両手叩き', [
+        (0,-1,-1, 15,5, 21,5, 3), (0,-1,-2, 14,35, 20,35,-5),
+        (0,3,-1, 14,35, 20,35,-3), (1,2,-2, 10,30, 25,30, 2)]),
+}
+for key, (_, poses) in MOTIONS.items():
+    for i, (lean,squash,bob,x,y,u,v,tail) in enumerate(poses):
+        FRAMES.append((key+str(i),dict(lean=lean,squash=squash,bob=bob,
+                                       hands=((x,y),(u,v)),tail=tail)))
+
+def preview(strip):
+    grid = Image.new('RGBA',(560,40+84*len(MOTIONS)),BLACK)
+    draw = ImageDraw.Draw(grid)
+    font_path = 'C:/Windows/Fonts/YuGothB.ttc'
+    japanese = os.path.exists(font_path)
+    font = ImageFont.truetype(font_path,16) if japanese else ImageFont.load_default()
+    titles = ['構え','ヒット','振り抜き','戻り'] if japanese else ['Ready','Hit','Follow','Return']
+    for i,label in enumerate(titles):
+        draw.text((195+i*100,10),label,font=font,fill=SHADE)
+    index = dict((name,i) for i,(name,_) in enumerate(FRAMES))
+    for row,(key,(label,_)) in enumerate(MOTIONS.items()):
+        y = 40+84*row
+        draw.rectangle((0,y,559,y+81),fill=(49,58,83,255) if row%2 else (40,48,71,255))
+        draw.text((14,y+29),label if japanese else key,font=font,fill=WHITE)
+        for i in range(4):
+            x = index[key+str(i)]*FW
+            tile = strip.crop((x,0,x+FW,FH)).resize((80,80),Image.Resampling.NEAREST)
+            grid.alpha_composite(tile,(180+i*100,y))
+    grid.save(os.path.join(OUT,'..','..','docs','frames.png'))
 
 def projectile(name, main):
     img=Image.new('RGBA',(FW,FH),CLEAR)
@@ -92,6 +158,7 @@ def sheet(main, dark, name):
         frame = projectile(pose,main) if pose in ('ball','wave') else snowman(main,dark,**kw)
         img.alpha_composite(frame,(i*FW,0))
     img.save(os.path.join(OUT, name))
+    if name == 'snow-red.png': preview(img)
 
 def stage():
     W,H=320,72; img=Image.new('RGBA',(W,H),CLEAR); p=img.load(); rnd=random.Random(3)

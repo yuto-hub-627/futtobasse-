@@ -110,7 +110,7 @@ export class BattleScene extends Phaser.Scene {
     };
     net.on('left', () => leave('相手が抜けました')).on('close', () => leave('通信が切れました'));
     if (this.mode === 'host') {
-      net.on('in', m => this.fighters[1].pad.receive(m.k, m.p));
+      net.on('in', m => this.fighters[1].pad.receive(m.k, m.p, m.direction));
     } else {
       net.on('s', (m) => { this.snap = m; for (const e of m.ev) this.playFx(e); });
       net.on('restart', () => this.scene.restart(this.data_));
@@ -156,7 +156,7 @@ export class BattleScene extends Phaser.Scene {
     const pad = this.myKeys;
     const k = pad.bits(pad.held), p = pad.bits(pad.pending);
     if (k !== this.lastBits || p) {
-      this.net.send({ t:'in', k, p });
+      this.net.send({ t:'in', k, p, direction:pad.attackDirection });
       this.lastBits = k;
       pad.pending = 0;
     }

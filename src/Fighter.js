@@ -97,7 +97,7 @@ export class Fighter {
       b.setVelocityX(0)
       if (p.special || p.attack) {
         this.squat = 0
-        return this.start(p.special ? 'rise' : this.directional('up','up'))
+        return this.start(p.special ? 'rise' : this.normal())
       }
       if (!--this.squat) b.setVelocity(x*s.air,k.down.jump ? -s.jump : -s.short)
       return
@@ -118,8 +118,8 @@ export class Fighter {
     // 連続入力なら即座に走り、単押しは歩きから走りに移る
     if (!ground || !x) this.running = 0
     else if (p[side]) this.running = k.double[side] ? x : 0
-    const run = x && (this.running === x || k.age(side) > s.runAfter)
-    if (x && (ground || p.special)) this.facing = x
+    const run = x && (this.running === x || k.age(side) >= 13)
+    if (x && (p.special || (ground && !p.attack))) this.facing = x
     if (p.special) {
       if (up) return this.start('rise')
       if (low) return this.start(ground ? 'slam' : 'dive')
@@ -129,13 +129,7 @@ export class Fighter {
         return this.start('rush')
       }
     }
-    if (p.attack) {
-      if (!ground) return this.start(up ? 'upAir' : low ? 'downAir' :
-        !x ? 'neutralAir' : x === this.facing ? 'frontAir' : 'backAir')
-      if (up || low) return this.start(up ? this.directional('up','up') : this.directional('low','down'))
-      if (x) return this.start(k.age(side) > s.runAfter ? 'dash' : this.directional('side',side))
-      return this.start('jab')
-    }
+    if (p.attack) return this.start(this.normal())
     if (ground && p.down && b.bottom < 150) {
       this.drop = 12
       b.setVelocityY(100)
@@ -150,8 +144,15 @@ export class Fighter {
     }
   }
 
-  directional(name,key) {
-    return this.pad.age(key) <= this.stats.flick ? name + 'Smash' : name
+  normal() {
+    const dir = this.pad.attackDirection
+    const x = (dir >> 1 & 1) - (dir & 1)
+    const ground = this.onGround
+    if (dir & 4) return ground ? 'up' : 'upAir'
+    if (dir & 8) return ground ? 'low' : 'downAir'
+    if (!x) return ground ? 'jab' : 'neutralAir'
+    if (x === this.facing) return ground ? 'side' : 'frontAir'
+    return ground ? 'back' : 'backAir'
   }
 
   hang() {
@@ -172,7 +173,7 @@ export class Fighter {
 
   start(name) {
     const data = this.stats.moves[name]
-    this.attack = { name, data, frame:0, charge:0, hit:false }
+    this.attack = { name, data, frame:0, hit:false }
     if (data.lift) {
       this.body.setVelocity(this.pad.x*this.stats.air,-data.lift)
       this.helpless = true
@@ -182,16 +183,7 @@ export class Fighter {
   }
 
   stepAttack() {
-    const a = this.attack, m = a.data, k = this.pad, s = this.stats
-    // 攻撃が先でも、弱の初段が発生する前ならスマッシュに切り替える
-    if (a.name === 'jab' && this.onGround && a.frame < Math.min(s.flick, m.startup)) {
-      if (k.press.up) return this.start('upSmash')
-      if (k.press.down) return this.start('lowSmash')
-      if (k.x && (k.press.left || k.press.right)) {
-        this.facing = k.x
-        return this.start('sideSmash')
-      }
-    }
+    const a = this.attack, m = a.data, k = this.pad
     if (m.fall) {
       if (this.onGround) {
         this.start('slam')
@@ -201,10 +193,6 @@ export class Fighter {
       return
     }
     if (m.next && k.press.attack) a.chain = true
-    if (m.charge && a.frame === m.startup-1 && k.down.attack && a.charge < s.charge) {
-      a.charge++
-      return
-    }
     a.frame++
     if (a.frame === m.startup && m.shot) this.scene.shoot(this,m.shot)
     if (a.frame >= m.startup + m.active) {
@@ -276,15 +264,23 @@ export class Fighter {
     else if (this.holding) pose = this.pummel ? 'jab' : 'grab'
     else if (this.guard) pose = 'guard'
     else if (this.dodge || this.squat || this.crouch) pose = 'crouch'
-    else if (a) pose = a.frame < a.data.startup && !a.data.fall ? 'smash0' : a.data.pose
+    else if (a) {
+      const {startup,active,recovery,pose:key,fall} = a.data
+      const lag = a.frame - startup - active
+      if (frames[key+'0'] !== undefined) {
+        const phase = a.frame < startup ? 0 : lag < 0 ? 1 : lag < recovery/2 ? 2 : 3
+        pose = key + phase
+      } else pose = a.frame < startup && !fall ? 'windup' : key
+    }
     else if (this.helpless) pose = 'helpless'
     else if (!this.onGround) pose = this.body.velocity.y < 0 ? 'jump' : 'fall'
     else if (Math.abs(this.body.velocity.x)>10) pose = 'walk'+(Math.floor(t/6)%4)
+    const roll = a?.name === 'neutralAir' ? (a.frame-a.data.startup)/a.data.active : 0
     const spin = a?.data.spin || this.dodge?.type === 'roll'
     this.sprite.setFrame(frames[pose]).setFlipX(this.facing < 0)
-      .setAngle(spin ? t*30*this.facing : this.dizzy ? Math.sin(t/5)*14 : 0)
+      .setAngle(roll > 0 && roll < 1 ? roll*360*this.facing : spin ? t*30*this.facing : this.dizzy ? Math.sin(t/5)*14 : 0)
       .setAlpha(this.immune && t%8 < 4 ? 0.45 : 1)
-    if (this.hitstun%4 >= 2 || (a?.charge && t%6 < 2)) this.sprite.setTintFill(0xffffff)
+    if (this.hitstun%4 >= 2) this.sprite.setTintFill(0xffffff)
     else this.sprite.clearTint()
     this.body.setOffset(this.facing < 0 ? 16 : 8,9)
   }

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fighter } from '../src/Fighter.js'
 import { Pad, actions, defaults } from '../src/input.js'
+import frames from '../src/characters/frames.json' with { type: 'json' }
 import { combat } from '../src/attacks.js'
 
 // 描画と物理エンジンだけを置き換え、入力から当たり判定まで同じ処理を通す。
@@ -16,7 +17,7 @@ function sprite(x,y) {
     setAllowGravity(value){ this.allowGravity=value; return this },
     reset(x,y){ this.center={x,y}; this.setVelocity(0,0) },
   }
-  const sp = {body,x,y,setFrame(n){ assert.ok(Number.isInteger(n)); return this }}
+  const sp = {body,x,y,setFrame(n){ assert.ok(Number.isInteger(n)); this.frame=n; return this }}
   for (const method of ['setFlipX','setAngle','setAlpha','setTintFill','clearTint']) sp[method]=()=>sp
   return sp
 }
@@ -42,14 +43,14 @@ test('通信の合間に離した入力と複数の押下を残す',()=>{
   a.pad.receive(4,4)
   a.pad.receive(0,32)
   a.update()
-  assert.equal(a.attack.name,'upSmash')
+  assert.equal(a.attack.name,'jab')
   assert.equal(a.pad.down.attack,false)
   a.update()
   assert.equal(a.pad.press.attack,false)
 })
 
 test('ジャンプの予備動作と上技、小ジャンプ',()=>{
-  for(const [button,move] of [['attack','up'],['special','rise'],['','']]){
+  for(const [button,move] of [['attack','jab'],['special','rise'],['','']]){
     const {a}=match()
     frame(a,'jump')
     advance(a,2)
@@ -60,28 +61,34 @@ test('ジャンプの予備動作と上技、小ジャンプ',()=>{
   }
 })
 
-test('方向と押してからの時間で地上技を選ぶ',()=>{
-  for(const [key,move] of [['right','side'],['down','low'],['up','up']]){
-    for(const delay of [0,3,4,6,12,13,20]){
+test('左右どちら向きでも地上5技・空中5技。上下優先で技の後も向きを保つ',()=>{
+  for(const facing of [1,-1]) for(const ground of [true,false]){
+    const front=facing===1?'right':'left', back=facing===1?'left':'right'
+    for(const [key,g,air] of [['','jab','neutralAir'],[front,'side','frontAir'],
+      [back,'back','backAir'],[back+' up','up','upAir'],[front+' down','low','downAir']]){
       const {a}=match()
-      if(delay){frame(a,key,key);advance(a,delay-1,key)}
-      frame(a,delay?'attack':key+' attack',key)
-      assert.equal(a.attack.name,delay<=3 ? move+'Smash' : delay>12 && key==='right' ? 'dash' : move)
+      a.facing=facing
+      a.body.blocked.down=ground
+      frame(a,key+' attack')
+      assert.equal(a.attack.name,ground?g:air)
+      assert.equal(a.facing,facing)
+      advance(a,40,'attack')
+      assert.equal(a.attack,null)
+      assert.equal(a.facing,facing)
     }
   }
 })
 
-test('攻撃が先でも3フレーム以内ならスマッシュ',()=>{
-  for(const [key,move] of [['left','sideSmash'],['down','lowSmash'],['up','upSmash']]){
-    for(const delay of [1,3,4]){
-      const {a}=match()
-      frame(a,'attack')
-      advance(a,delay-1)
-      frame(a,key)
-      assert.equal(a.attack.name,delay<=3 ? move : 'jab')
-      if(key==='left' && delay<=3) assert.equal(a.facing,-1)
-    }
-  }
+test('押した瞬間の方向を保存。後から方向を変えても技は変わらない',()=>{
+  const {a}=match()
+  a.pad.receive(33,33)
+  a.pad.receive(4,4)
+  a.update()
+  assert.equal(a.attack.name,'back')
+  a.reset()
+  frame(a,'attack')
+  frame(a,'left')
+  assert.equal(a.attack.name,'jab')
 })
 
 test('上ジャンプは両者とも初期OFF、横の単押しは13フレーム後から走る',()=>{
@@ -92,24 +99,36 @@ test('上ジャンプは両者とも初期OFF、横の単押しは13フレーム
   assert.equal(a.body.velocity.x,a.stats.walk)
   frame(a,'','right')
   assert.equal(a.body.velocity.x,a.stats.run)
+  frame(a,'attack','right')
+  assert.equal(a.attack.name,'side')
 })
 
-test('弱3段と最大ため',()=>{
-  const {a,b,scene}=match()
+test('弱は2回押しでワンツー。3段目なし',()=>{
+  const {a}=match()
   frame(a,'attack')
   frame(a,'attack')
   advance(a,5)
   assert.equal(a.attack.name,'jab2')
   frame(a,'attack')
-  advance(a,4)
-  assert.equal(a.attack.name,'jab3')
-  a.reset()
-  frame(a,'right attack','attack')
-  advance(a,72,'attack')
-  scene.collisions()
-  assert.ok(Math.abs(b.percent-16.8)<0.001)
-  scene.collisions()
-  assert.ok(Math.abs(b.percent-16.8)<0.001)
+  advance(a,15)
+  assert.equal(a.attack,null)
+})
+
+test('後ろ技と両側技の吹っ飛び方向、持続中の重複ヒット防止',()=>{
+  for(const ground of [true,false]) for(const side of [-1,1]){
+    for(const key of ['left',ground?'down':'']){
+      const {a,b,scene}=match()
+      a.body.blocked.down=ground
+      b.body.center.x=a.cx+15*side
+      frame(a,key+' attack')
+      advance(a,a.attack.data.startup)
+      scene.collisions()
+      scene.collisions()
+      const hit=key!=='left'||side<0
+      assert.equal(b.percent,hit?a.attack.data.damage:0)
+      if(hit) assert.equal(Math.sign(b.body.velocity.x),side)
+    }
+  }
 })
 
 test('空中5方向と急降下・崖の再つかまり防止',()=>{
@@ -164,7 +183,7 @@ test('必殺技4方向・雪玉の上限・着地の衝撃波・しりもち',()
 test('ガード破壊、回避、ガードをつかんで殴り4方向に投げる',()=>{
   const {a}=match()
   frame(a,'guard')
-  for(let i=0;i<3;i++) a.takeHit(a.stats.moves.sideSmash,1)
+  for(let i=0;i<3;i++) a.takeHit(a.stats.moves.side,1)
   assert.equal(a.dizzy,120)
   assert.equal(a.percent,0)
   for(const key of ['left','right','down','']){
@@ -225,7 +244,7 @@ test('上ジャンプの個別設定と1フレーム未満の押下',()=>{
   a.update()
   assert.equal(a.squat,3)
   frame(a,'attack')
-  assert.equal(a.attack.name,'upSmash')
+  assert.equal(a.attack.name,'jab')
   a.reset()
   a.pad.tapJump=false
   frame(a,'up','up')
@@ -233,4 +252,23 @@ test('上ジャンプの個別設定と1フレーム未満の押下',()=>{
   advance(a,9,'up')
   frame(a,'attack','up')
   assert.equal(a.attack.name,'up')
+})
+
+test('各技のヒット絵は攻撃判定のある間だけ表示する',()=>{
+  for(const name of ['jab','jab2','side','back','up','low','neutralAir','frontAir','backAir','upAir','downAir']){
+    const {a,b,scene}=match()
+    b.body.center.x=400
+    a.start(name)
+    const {pose,startup,active,recovery}=a.attack.data
+    for(let i=0;i<startup+active+recovery;i++){
+      a.updateEye()
+      scene.collisions()
+      const lag=i-startup-active
+      const phase=i<startup?0:lag<0?1:lag<recovery/2?2:3
+      assert.equal(a.sprite.frame,frames[pose+phase],name)
+      assert.equal(scene.boxes.length,phase===1?1:0,name)
+      frame(a)
+    }
+    assert.equal(a.attack,null)
+  }
 })

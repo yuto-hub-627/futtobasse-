@@ -54,7 +54,9 @@ export class Pad {
     this.tapJump = row[8]
   }
 
-  receive(held, pressed) {
+  receive(held, pressed, direction = (held | pressed) & 15) {
+    // 同じフレーム内で方向キーが変わっても、攻撃時の上下左右を使う。
+    if (pressed & 32) this.attackDirection = direction
     this.held = held
     this.pending |= pressed
   }

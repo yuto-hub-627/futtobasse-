@@ -31,8 +31,8 @@ export class TitleScene extends Phaser.Scene {
     this.clouds = [[60, 50, 0.08], [300, 30, 0.05], [420, 90, 0.1]].map(([x, y, v]) =>
       Object.assign(this.add.image(x, y, 'cloud').setAlpha(0.8), { speed: v }));
     this.add.image(W / 2, 200, 'island').setOrigin(0.5, 0);
-    const red = this.add.sprite(W / 2 - 50, 182, 'snow-red', frames.smash1);
-    const blue = this.add.sprite(W / 2 + 50, 182, 'snow-blue', frames.smash0).setFlipX(true);
+    const red = this.add.sprite(W / 2 - 50, 182, 'snow-red', frames.side1);
+    const blue = this.add.sprite(W / 2 + 50, 182, 'snow-blue', frames.side0).setFlipX(true);
     this.tweens.add({ targets: [red, blue], y: '-=3', yoyo: true, repeat: -1, duration: 500 });
 
     const title = this.add.text(W / 2, 70, 'フットバセ', {
