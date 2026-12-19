@@ -16,19 +16,3 @@ export class Net {
   send(obj) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(obj)); }
   close() { this.handlers = {}; try { this.ws.close(); } catch {} }
 }
-
-export const KEYS = ['up', 'left', 'down', 'right', 'attack'];
-
-// 相手の PC から届くキー（Phaser の Key と同じ形にする）
-export class RemoteKey {
-  constructor() { this.isDown = false; this._justDown = false; }
-  set(down) { if (down && !this.isDown) this._justDown = true; this.isDown = down; }
-}
-
-// WASD＋Space と 矢印＋Enter のどちらでも動かせるキー
-export class EitherKey {
-  constructor(a, b) { this.a = a; this.b = b; }
-  get isDown() { return this.a.isDown || this.b.isDown; }
-  get _justDown() { return this.a._justDown || this.b._justDown; }
-  set _justDown(v) { this.a._justDown = v; this.b._justDown = v; }
-}
