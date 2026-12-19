@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { W, groundY, leftEdge, rightEdge, platforms } from '../src/stage.js'
 import { Fighter } from '../src/Fighter.js'
 import { Pad, actions, defaults } from '../src/input.js'
 import frames from '../src/characters/frames.json' with { type: 'json' }
@@ -147,11 +148,11 @@ test('空中5方向と急降下・崖の再つかまり防止',()=>{
   assert.equal(a.body.velocity.y,1)
   frame(a,'down')
   assert.equal(a.body.velocity.y,a.stats.fastFall)
-  a.body.reset(75,190)
+  a.body.reset(leftEdge - 7, groundY - 2)
   frame(a)
-  assert.equal(a.ledge,82)
+  assert.equal(a.ledge,leftEdge)
   frame(a,'down')
-  a.body.reset(75,190)
+  a.body.reset(leftEdge - 7, groundY - 2)
   frame(a)
   assert.equal(a.ledge,0)
 })
@@ -212,7 +213,7 @@ test('ガード破壊、回避、ガードをつかんで殴り4方向に投げ�
 
 test('台は押した瞬間だけ降りる。空中ジャンプ・横必殺・空中回避は着地で戻る',()=>{
   const {a}=match()
-  a.body.bottom=136
+  a.body.bottom=platforms[0][1] - 4
   frame(a,'down','down')
   assert.ok(a.drop>0)
   advance(a,15,'down')
@@ -220,6 +221,8 @@ test('台は押した瞬間だけ降りる。空中ジャンプ・横必殺・�
   a.body.blocked.down=false
   frame(a,'jump')
   assert.equal(a.body.velocity.y,-a.stats.airJump)
+  assert.equal(a.stats.jump,360)
+  assert.ok(Math.abs((a.stats.airJump / 320) ** 2 - 0.7) < 0.05)
   a.body.velocity.y=10
   frame(a,'jump')
   assert.equal(a.body.velocity.y,10)
@@ -271,4 +274,31 @@ test('各技のヒット絵は攻撃判定のある間だけ表示する',()=>{
     }
     assert.equal(a.attack,null)
   }
+})
+
+test('3台とも下入力で降りられ、島はすり抜けない',()=>{
+  assert.equal(platforms.length,3)
+  for (const [x,y] of platforms) {
+    const {a}=match()
+    a.body.bottom=y-4
+    a.body.center.x=x
+    frame(a,'down','down')
+    assert.ok(a.drop>0)
+  }
+  const {a}=match()
+  a.body.bottom=groundY
+  frame(a,'down','down')
+  assert.equal(a.drop,0)
+})
+
+test('右崖から島に上がり、復帰時は中央に戻る',()=>{
+  const {a}=match()
+  a.body.blocked.down=false
+  a.body.reset(rightEdge+7,groundY)
+  frame(a)
+  assert.equal(a.ledge,rightEdge)
+  frame(a,'jump')
+  assert.ok(a.cx<rightEdge && a.cy<groundY)
+  a.respawn()
+  assert.equal(a.cx,W/2)
 })

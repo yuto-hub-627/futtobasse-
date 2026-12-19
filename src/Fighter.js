@@ -1,3 +1,4 @@
+import { W, groundY, leftEdge, rightEdge } from './stage.js'
 import { snowman } from './characters/snowman.js'
 import frames from './characters/frames.json' with { type: 'json' }
 
@@ -31,7 +32,7 @@ export class Fighter {
 
   respawn() {
     this.reset()
-    this.body.reset(240,-10)
+    this.body.reset(W / 2,-10)
     this.invincible = 120
     this.sprite.clearTint()
   }
@@ -79,12 +80,12 @@ export class Fighter {
       if (p.down) b.setVelocityY(s.fastFall)
     }
     if (!ground && b.velocity.y >= 0 && !this.attack) {
-      const edge = this.cx < 240 ? 82 : 398
+      const edge = this.cx < W / 2 ? leftEdge : rightEdge
       if (edge !== this.lastLedge && Math.abs(this.cx-edge) <= 13 &&
-          this.cy >= 180 && this.cy <= 209 && !k.active('down')) {
+          this.cy >= groundY - 12 && this.cy <= groundY + 17 && !k.active('down')) {
         this.lastLedge = this.ledge = edge
-        this.facing = edge === 82 ? 1 : -1
-        b.reset(edge - this.facing * 14,197)
+        this.facing = edge === leftEdge ? 1 : -1
+        b.reset(edge - this.facing * 14, groundY + 5)
         b.setAllowGravity(false)
         this.invincible = s.ledgeGrace
         return
@@ -130,7 +131,7 @@ export class Fighter {
       }
     }
     if (p.attack) return this.start(this.normal())
-    if (ground && p.down && b.bottom < 150) {
+    if (ground && p.down && b.bottom < groundY - 1) {
       this.drop = 12
       b.setVelocityY(100)
     }
@@ -158,7 +159,7 @@ export class Fighter {
   hang() {
     const k = this.pad, edge = this.ledge
     if (k.press.jump || k.press.up) {
-      this.body.reset(edge + this.facing*18,174)
+      this.body.reset(edge + this.facing*18, groundY - 18)
       this.helpless = false
     } else if (!k.press.down && k.x !== -this.facing) return
     this.ledge = 0

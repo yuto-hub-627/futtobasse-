@@ -161,7 +161,7 @@ def sheet(main, dark, name):
     if name == 'snow-red.png': preview(img)
 
 def stage():
-    W,H=320,72; img=Image.new('RGBA',(W,H),CLEAR); p=img.load(); rnd=random.Random(3)
+    W,H=480,72; img=Image.new('RGBA',(W,H),CLEAR); p=img.load(); rnd=random.Random(3)
     GRASS=(112,186,88,255); GRASS2=(78,150,70,255); DIRT=(148,104,70,255); DIRT2=(118,80,56,255); ROCK=(96,92,110,255)
     for x in range(W):
         u=x/(W-1); depth=int(10+(H-14)*math.sin(math.pi*u)**0.8)

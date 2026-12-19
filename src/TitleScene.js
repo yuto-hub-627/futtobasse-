@@ -4,7 +4,9 @@ import { Net } from './net.js';
 import { settings, configure, labels } from './input.js';
 import frames from './characters/frames.json';
 
-const W = 480, H = 270;
+import { W as worldWidth, H as worldHeight } from './stage.js';
+
+const W = worldWidth / 1.5, H = worldHeight / 1.5;
 
 export class TitleScene extends Phaser.Scene {
   constructor() { super('title'); }
@@ -30,7 +32,7 @@ export class TitleScene extends Phaser.Scene {
     sky.fillStyle(0x9cc8f0).fillRect(-W, H, W * 3, H);
     this.clouds = [[60, 50, 0.08], [300, 30, 0.05], [420, 90, 0.1]].map(([x, y, v]) =>
       Object.assign(this.add.image(x, y, 'cloud').setAlpha(0.8), { speed: v }));
-    this.add.image(W / 2, 200, 'island').setOrigin(0.5, 0);
+    this.add.image(W / 2, 200, 'island').setScale(2 / 3, 1).setOrigin(0.5, 0);
     const red = this.add.sprite(W / 2 - 50, 182, 'snow-red', frames.side1);
     const blue = this.add.sprite(W / 2 + 50, 182, 'snow-blue', frames.side0).setFlipX(true);
     this.tweens.add({ targets: [red, blue], y: '-=3', yoyo: true, repeat: -1, duration: 500 });
@@ -53,7 +55,7 @@ export class TitleScene extends Phaser.Scene {
       resolution: 4, fontSize: '9px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3,
     }).setOrigin(0.5);
 
-    this.panel = this.add.container(240,135).setDepth(5).setVisible(false);
+    this.panel = this.add.container(W / 2,H / 2).setDepth(5).setVisible(false);
     this.panel.add(this.add.rectangle(0,0,348,244,0x172947,0.98));
     this.rows = [];
     const line = (x,y,size) => {
