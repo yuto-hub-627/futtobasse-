@@ -25,7 +25,7 @@ function sprite(x,y) {
 
 function match() {
   const scene = {...combat, physics:{add:{sprite},pause(){}}, shots:[], fx(){},
-    drawCombat(shots,shields,boxes){ this.visuals={shots,shields,boxes} }}
+    drawCombat(shots,shields,boxes,flashes){ this.visuals={shots,shields,boxes,flashes} }}
   const a = new Fighter(scene,200,175,'red',new Pad(),'1P')
   const b = new Fighter(scene,215,175,'blue',new Pad(),'2P')
   scene.fighters=[a,b]
@@ -291,6 +291,7 @@ test('各技のヒット絵は攻撃判定のある間だけ表示する',()=>{
   for(const name of ['jab','jab2','side','back','up','low','neutralAir','frontAir','backAir','upAir','downAir']){
     const {a,b,scene}=match()
     b.body.center.x=400
+    a.body.blocked.down=!name.endsWith('Air')
     a.start(name)
     const {pose,startup,active,recovery}=a.attack.data
     for(let i=0;i<startup+active+recovery;i++){
@@ -299,7 +300,7 @@ test('各技のヒット絵は攻撃判定のある間だけ表示する',()=>{
       const lag=i-startup-active
       const phase=i<startup?0:lag<0?1:lag<recovery/2?2:3
       assert.equal(a.sprite.frame,frames[pose+phase],name)
-      assert.equal(scene.boxes.length,phase===1?1:0,name)
+      assert.equal(scene.boxes.length,phase===1?2:0,name)
       frame(a)
     }
     assert.equal(a.attack,null)
@@ -333,4 +334,64 @@ test('右崖から島に上がり、復帰時は中央に戻る',()=>{
   assert.ok(a.cx<rightEdge && a.cy<groundY)
   a.respawn()
   assert.equal(a.cx,W/2)
+})
+
+test('全技の時間と両向きの衝撃波。手が届かない位置でも一度だけ当たる',()=>{
+  const timings = {
+    jab:[3,3,8],jab2:[3,3,8],side:[12,4,22],back:[5,3,12],up:[8,5,18],low:[9,4,18],
+    neutralAir:[4,8,10],frontAir:[10,4,16],backAir:[8,4,14],upAir:[6,5,12],downAir:[14,5,20]
+  }
+  for(const [name,timing] of Object.entries(timings)) for(const dir of [-1,1]){
+    const {a,b,scene}=match()
+    a.facing=dir
+    a.body.blocked.down=!name.endsWith('Air')
+    a.start(name)
+    const m=a.attack.data
+    assert.deepEqual([m.startup,m.active,m.recovery],timing,name)
+    const vertical=['up','upAir','downAir'].includes(name)
+    const axis=vertical?1:0
+    const sign=m.reverse || name.startsWith('up') ? -1 : 1
+    const edge=box=>sign*box[axis]+box[axis+2]/2
+    assert.ok(edge(m.reach)>edge(m.box),name)
+    const distance=sign*(edge(m.box)+1+(vertical?14:8))
+    b.body.center.x=a.cx+dir*(vertical?0:distance)
+    b.body.center.y=a.cy+(vertical?distance:m.reach[1])
+    advance(a,m.startup-1)
+    scene.collisions()
+    assert.equal(scene.visuals.flashes[0][3],46)
+    for(let i=0;i<m.active;i++){
+      frame(a)
+      scene.collisions()
+      assert.equal(scene.visuals.flashes[0][3],4*m.wave+Math.round(3*i/(m.active-1)))
+      if(!i) assert.equal(scene.visuals.flashes[1][3],48)
+      assert.equal(b.percent,m.damage,name)
+    }
+    a.body.velocity.x=100
+    for(let i=0;i<m.recovery;i++){
+      frame(a,'jump right')
+      assert.equal(a.body.velocity.x,0)
+      assert.equal(a.body.velocity.y,0)
+      assert.equal(a.squat,0)
+    }
+    frame(a)
+    assert.equal(a.attack,null)
+  }
+})
+
+test('空中攻撃は着地で判定が消え、6フレーム後に動ける',()=>{
+  const {a,scene}=match()
+  a.body.blocked.down=false
+  a.start('frontAir')
+  advance(a,10)
+  a.body.blocked.down=true
+  for(let i=0;i<6;i++){
+    frame(a,'right jump')
+    scene.collisions()
+    assert.equal(scene.boxes.length,0)
+    assert.equal(a.body.velocity.x,0)
+    assert.equal(a.squat,0)
+  }
+  frame(a,'right')
+  assert.equal(a.attack,null)
+  assert.ok(a.body.velocity.x>0)
 })

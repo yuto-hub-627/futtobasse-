@@ -11,6 +11,7 @@ export class BattleScene extends Phaser.Scene {
   constructor() { super('battle'); }
 
   preload() {
+    for (const c of ['red','blue']) this.load.spritesheet('fx-'+c, `assets/fx-${c}.png`, { frameWidth:80, frameHeight:80 });
     this.load.image('island', 'assets/island.png');
     this.load.image('platform', 'assets/platform.png');
     this.load.image('cloud', 'assets/cloud.png');
@@ -56,6 +57,7 @@ export class BattleScene extends Phaser.Scene {
     Object.assign(this, combat);
     this.shots = [];
     this.projectiles = [];
+    this.sparks = [];
     this.effects = this.add.graphics().setDepth(5);
     this.showHitbox = new URLSearchParams(location.search).get('hitbox') === '1';
     this.visuals = { shots:[], shields:[], boxes:[] };
@@ -170,7 +172,7 @@ export class BattleScene extends Phaser.Scene {
       if (tint) sp.setTintFill(0xffffff); else sp.clearTint();
       f.percent = pct; f.stocks = stocks;
     });
-    this.drawCombat(m.visuals.shots,m.visuals.shields,m.visuals.boxes);
+    this.drawCombat(m.visuals.shots,m.visuals.shields,m.visuals.boxes,m.visuals.flashes);
     this.timeLeft = m.time;
     this.bigText.setText(m.big[0]).setAlpha(m.big[1]).setColor(m.big[2]);
     this.subText.setText(m.st === 'result' && m.sub ? 'ホストが Enter でもう一度　／　Esc でタイトル' : m.sub);

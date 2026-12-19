@@ -160,6 +160,88 @@ def sheet(main, dark, name):
     img.save(os.path.join(OUT, name))
     if name == 'snow-red.png': preview(img)
 
+# MOTIONS の順に4コマずつ。原点は当たり判定の中心（元絵の16,23）。
+def effect_pixels(key, frame, edge):
+    ink = {}
+    ice = (144,229,255,255)
+    def dot(x,y,color=WHITE):
+        ink[round(x),round(y)] = color
+
+    if key in ('charge','spark'):
+        spark = key == 'spark'
+        size = (7,10,12,14)[frame] if spark else (3,6,4,2)[frame]
+        for i in range(8):
+            angle = i*math.pi/4 + (0.2 if spark else 0)
+            for r in range(frame*4 if spark else 0, size-(i%2)*2):
+                dot(r*math.cos(angle),r*math.sin(angle),ice if i%2 else WHITE)
+        if frame < 2:
+            for x in range(-2,3):
+                for y in range(-2,3):
+                    if abs(x)+abs(y)<3: dot(x,y)
+    elif key == 'low':
+        for sign in (-1,1):
+            end = 19+frame*4
+            for x in range(end-12,end+1):
+                height = max(1,8-abs(end-x-2)*2,5-abs(end-x-8)*2)
+                for h in range(height):
+                    dot(1+sign*x+h*sign//2,13-h,WHITE if h>=height-2 else ice)
+    else:
+        # 弧の向き、最大半径、半開き角、中心の高さ
+        angle,radius,span,y0 = {
+            'one':(0,28,17,-2), 'two':(0,32,18,-3), 'side':(0,38,21,-3),
+            'back':(180,23,23,-1), 'up':(-90,36,30,0),
+            'neutralAir':(0,21,180,0), 'frontAir':(15,34,25,0),
+            'backAir':(180,26,36,-3), 'upAir':(-90,34,24,0),
+            'downAir':(90,30,25,0),
+        }[key]
+        if key == 'frontAir': angle += (frame-2)*9
+        radius *= (0.69,0.83,0.95,1)[frame]
+        for i in range(-span*2,span*2+1):
+            t = i/(span*2)
+            if frame == 3 and abs(t) > 0.78: continue
+            a = math.radians(angle+i/2)
+            width = (2,4,3,1)[frame]
+            if key == 'neutralAir':
+                width *= 0.7+0.3*math.sin(4*a+frame)
+                if frame == 3 and math.sin(4*a)<0: continue
+            else:
+                width *= 1-t*t
+            bend = 0 if key == 'neutralAir' else 5*t*t
+            for j in range(1+int(width*2)):
+                r = radius-j/2-bend
+                dot(r*math.cos(a),y0+r*math.sin(a),WHITE if j<3 else ice)
+            if frame in (1,2) and abs(t)<0.55 and key != 'neutralAir':
+                dot((radius-7)*math.cos(a),y0+(radius-7)*math.sin(a),ice)
+    border = {(x+dx,y+dy):edge for x,y in ink for dx,dy in ((1,0),(-1,0),(0,1),(0,-1))}
+    alpha = (255,255,220,115)[frame]
+    return {(x+40,y+40):(*c[:3],alpha) for (x,y),c in (border | ink).items()}
+
+def effects():
+    grid = Image.new('RGBA',(800,80*len(MOTIONS)),BLACK)
+    draw = ImageDraw.Draw(grid)
+    font_path = 'C:/Windows/Fonts/YuGothB.ttc'
+    japanese = os.path.exists(font_path)
+    font = ImageFont.truetype(font_path,16) if japanese else ImageFont.load_default()
+    for team,(skin,edge) in enumerate([('red',(223,47,70)),('blue',(30,102,230))]):
+        strip = Image.open(os.path.join(OUT,'snow-'+skin+'.png'))
+        sheet = Image.new('RGBA',(320,1040),CLEAR)
+        for row,key in enumerate([*MOTIONS,'charge','spark']):
+            for i in range(4):
+                tile = Image.new('RGBA',(80,80),CLEAR)
+                for pos,color in effect_pixels(key,i,edge).items():
+                    tile.putpixel(pos,color)
+                sheet.alpha_composite(tile,(i*80,row*80))
+                if key not in MOTIONS: continue
+                x,y = 160+team*320+i*80,row*80
+                if not team and not i:
+                    draw.rectangle((0,y,799,y+78),fill=(49,58,83) if row%2 else (40,48,71))
+                    draw.text((10,y+28),MOTIONS[key][0] if japanese else key,font=font,fill=WHITE)
+                j = next(n for n,(pose,_) in enumerate(FRAMES) if pose==key+'1')*40
+                grid.alpha_composite(strip.crop((j,0,j+40,40)),(x+24,y+17))
+                grid.alpha_composite(tile,(x,y))
+        sheet.save(os.path.join(OUT,'fx-'+skin+'.png'))
+    grid.save(os.path.join(OUT,'..','..','docs','effects.png'))
+
 def stage():
     W,H=480,72; img=Image.new('RGBA',(W,H),CLEAR); p=img.load(); rnd=random.Random(3)
     GRASS=(112,186,88,255); GRASS2=(78,150,70,255); DIRT=(148,104,70,255); DIRT2=(118,80,56,255); ROCK=(96,92,110,255)
@@ -191,4 +273,5 @@ if __name__=='__main__':
         json.dump({pose:i for i,(pose,_) in enumerate(FRAMES)},f,indent=2)
         f.write('\n')
     stage()
+    effects()
     print('frames:', [n for n,_ in FRAMES])

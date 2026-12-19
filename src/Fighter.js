@@ -81,7 +81,7 @@ export class Fighter {
       if (--d.left <= 0) this.dodge = null
       return
     }
-    if (!ground && b.velocity.y >= 0 && !this.attack?.data.fall) {
+    if (!ground && b.velocity.y >= 0 && !this.attack?.data.fall && !this.attack?.data.landing) {
       if (p.down) b.setVelocityY(s.fastFall)
     }
     if (!ground && b.velocity.y >= 0 && !this.attack) {
@@ -96,7 +96,10 @@ export class Fighter {
         return
       }
     }
-    if (this.attack) return this.stepAttack()
+    if (this.attack) {
+      this.stepAttack()
+      if (this.attack) return
+    }
     if (this.helpless) return b.setVelocityX(x*s.air)
     if (ground && p.jump && !this.squat) this.squat = s.squat + 1
     if (this.squat) {
@@ -202,6 +205,12 @@ export class Fighter {
 
   stepAttack() {
     const a = this.attack, m = a.data, k = this.pad
+    if (m.landing && this.onGround && !a.landed) {
+      a.landed = true
+      a.frame = m.startup + m.active
+      this.body.setVelocityX(0)
+      return
+    }
     if (m.fall) {
       if (this.onGround) {
         this.start('slam')
@@ -214,9 +223,9 @@ export class Fighter {
     a.frame++
     if (a.frame === m.startup && m.shot) this.scene.shoot(this,m.shot)
     if (a.frame >= m.startup + m.active) {
-      if (m.speed) this.body.setVelocityX(0)
+      if (m.speed || m.reach) this.body.setVelocityX(0)
       if (a.chain) return this.start(m.next)
-      if (a.frame >= m.startup + m.active + m.recovery) this.attack = null
+      if (a.frame >= m.startup + m.active + (a.landed ? m.landing : m.recovery)) this.attack = null
     }
   }
 
@@ -286,7 +295,7 @@ export class Fighter {
       const {startup,active,recovery,pose:key,fall} = a.data
       const lag = a.frame - startup - active
       if (frames[key+'0'] !== undefined) {
-        const phase = a.frame < startup ? 0 : lag < 0 ? 1 : lag < recovery/2 ? 2 : 3
+        const phase = a.frame < startup ? 0 : lag < 0 ? 1 : lag < (a.landed ? a.data.landing : recovery)/2 ? 2 : 3
         pose = key + phase
       } else pose = a.frame < startup && !fall ? 'windup' : key
     }
