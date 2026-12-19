@@ -118,7 +118,7 @@ export class Fighter {
     // 連続入力なら即座に走り、単押しは歩きから走りに移る
     if (!ground || !x) this.running = 0
     else if (p[side]) this.running = k.double[side] ? x : 0
-    const run = x && (this.running === x || k.age(side) >= s.runAfter)
+    const run = x && (this.running === x || k.age(side) > s.runAfter)
     if (x && (ground || p.special)) this.facing = x
     if (p.special) {
       if (up) return this.start('rise')
@@ -133,7 +133,7 @@ export class Fighter {
       if (!ground) return this.start(up ? 'upAir' : low ? 'downAir' :
         !x ? 'neutralAir' : x === this.facing ? 'frontAir' : 'backAir')
       if (up || low) return this.start(up ? this.directional('up','up') : this.directional('low','down'))
-      if (x) return this.start(run && k.age(side) > s.flick ? 'dash' : this.directional('side',side))
+      if (x) return this.start(k.age(side) > s.runAfter ? 'dash' : this.directional('side',side))
       return this.start('jab')
     }
     if (ground && p.down && b.bottom < 150) {
@@ -183,6 +183,15 @@ export class Fighter {
 
   stepAttack() {
     const a = this.attack, m = a.data, k = this.pad, s = this.stats
+    // 攻撃が先でも、弱の初段が発生する前ならスマッシュに切り替える
+    if (a.name === 'jab' && this.onGround && a.frame < Math.min(s.flick, m.startup)) {
+      if (k.press.up) return this.start('upSmash')
+      if (k.press.down) return this.start('lowSmash')
+      if (k.x && (k.press.left || k.press.right)) {
+        this.facing = k.x
+        return this.start('sideSmash')
+      }
+    }
     if (m.fall) {
       if (this.onGround) {
         this.start('slam')

@@ -4,8 +4,8 @@ function move(pose, startup, active, recovery, damage, base, growth, angle, box,
 }
 
 export const snowman = {
-  weight:100, walk:72, run:150, runAfter:16, air:130, jump:360, short:240,
-  airJump:320, jumps:1, squat:3, fastFall:460, flick:8, charge:60, bonus:0.4,
+  weight:100, walk:72, run:150, runAfter:12, air:130, jump:360, short:240,
+  airJump:320, jumps:1, squat:3, fastFall:460, flick:3, charge:60, bonus:0.4,
   shield:36, regen:0.09, dizzy:120, ledgeGrace:30, hold:100, pummelDelay:18,
   dodge: { roll:[16,12,145], spot:[13,12,0], air:[17,16,110] },
   moves: {

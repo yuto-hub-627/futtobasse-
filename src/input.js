@@ -2,11 +2,11 @@ export const actions = ['left','right','up','down','jump','attack','special','gu
 export const labels = ['左','右','上','下','ジャンプ','攻撃','必殺技','ガード','上でジャンプ','初期設定にもどす']
 export function defaults() {
   return [
-    ['KeyA','KeyD','KeyW','KeyS','KeyE','Space','KeyF','KeyQ',true],
-    ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Slash','Enter','Period','Comma',true],
+    ['KeyA','KeyD','KeyW','KeyS','KeyE','Space','KeyF','KeyQ',false],
+    ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Slash','Enter','Period','Comma',false],
   ]
 }
-const storage = 'futtobasse.keys.v1'
+const storage = 'futtobasse.keys.v2'
 export let settings = defaults()
 try {
   const saved = JSON.parse(localStorage.getItem(storage))

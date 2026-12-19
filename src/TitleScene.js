@@ -66,7 +66,8 @@ export class TitleScene extends Phaser.Scene {
       line(x,-82,12).setText((i+1)+'P').setColor(i ? '#91caff' : '#ff9999');
       this.rows.push(labels.slice(0,9).map((_,j) => line(x,-64+j*16,11)));
     }
-    this.restore = line(0,84,11);
+    line(0,76,9).setText('ON だと上強は出しにくい').setColor('#c6dcff');
+    this.restore = line(0,90,11);
     this.help = line(0,105,10);
     this.input.keyboard.on('keydown', (e) => this.onKey(e));
   }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Fighter } from '../src/Fighter.js'
-import { Pad, actions } from '../src/input.js'
+import { Pad, actions, defaults } from '../src/input.js'
 import { combat } from '../src/attacks.js'
 
 // 描画と物理エンジンだけを置き換え、入力から当たり判定まで同じ処理を通す。
@@ -62,13 +62,36 @@ test('ジャンプの予備動作と上技、小ジャンプ',()=>{
 
 test('方向と押してからの時間で地上技を選ぶ',()=>{
   for(const [key,move] of [['right','side'],['down','low'],['up','up']]){
-    for(const delay of [0,8,9,18]){
+    for(const delay of [0,3,4,6,12,13,20]){
       const {a}=match()
       if(delay){frame(a,key,key);advance(a,delay-1,key)}
       frame(a,delay?'attack':key+' attack',key)
-      assert.equal(a.attack.name,delay<=8 ? move+'Smash' : delay===18 && key==='right' ? 'dash' : move)
+      assert.equal(a.attack.name,delay<=3 ? move+'Smash' : delay>12 && key==='right' ? 'dash' : move)
     }
   }
+})
+
+test('攻撃が先でも3フレーム以内ならスマッシュ',()=>{
+  for(const [key,move] of [['left','sideSmash'],['down','lowSmash'],['up','upSmash']]){
+    for(const delay of [1,3,4]){
+      const {a}=match()
+      frame(a,'attack')
+      advance(a,delay-1)
+      frame(a,key)
+      assert.equal(a.attack.name,delay<=3 ? move : 'jab')
+      if(key==='left' && delay<=3) assert.equal(a.facing,-1)
+    }
+  }
+})
+
+test('上ジャンプは両者とも初期OFF、横の単押しは13フレーム後から走る',()=>{
+  assert.deepEqual(defaults().map(row=>row[8]),[false,false])
+  const {a}=match()
+  frame(a,'right','right')
+  advance(a,12,'right')
+  assert.equal(a.body.velocity.x,a.stats.walk)
+  frame(a,'','right')
+  assert.equal(a.body.velocity.x,a.stats.run)
 })
 
 test('弱3段と最大ため',()=>{
