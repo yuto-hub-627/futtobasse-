@@ -18,6 +18,7 @@ export class Fighter {
     this.attack = this.dodge = null
     this.guard = this.helpless = this.crouch = false
     this.running = 0
+    this.turnUntil = this.dropWait = 0
     this.ledge = this.lastLedge = this.squat = this.drop = 0
     this.percent = this.hitstun = this.invincible = this.dizzy = 0
     this.shield = this.stats.shield
@@ -56,6 +57,10 @@ export class Fighter {
   control() {
     const k = this.pad, p = k.press, x = k.x, b = this.body, s = this.stats
     const ground = this.onGround
+    // 通常操作が続いたときだけ台降りの予約を引き継ぐ。
+    const dropWait = ground && b.bottom < groundY - 1 ? this.dropWait : 0
+    this.dropWait = 0
+    if (!ground) this.turnUntil = 0
     this.guard = this.crouch = false
     if (this.heldBy) return
     if (this.ledge) return this.hang()
@@ -114,13 +119,16 @@ export class Fighter {
       this.usedDodge = true
       return this.evade('air',x)
     }
-    const up = k.active('up'), low = k.active('down')
+    const up = k.active('up'), low = k.active('down') || dropWait > 0
     const side = x < 0 ? 'left' : 'right'
     // 連続入力なら即座に走り、単押しは歩きから走りに移る
     if (!ground || !x) this.running = 0
     else if (p[side]) this.running = k.double[side] ? x : 0
     const run = x && (this.running === x || k.age(side) >= 13)
-    if (x && (p.special || (ground && !p.attack))) this.facing = x
+    if (x && (p.special || (ground && !p.attack))) {
+      if (ground && x !== this.facing) this.turnUntil = k.tick + 4
+      this.facing = x
+    }
     if (p.special) {
       if (up) return this.start('rise')
       if (low) return this.start(ground ? 'slam' : 'dive')
@@ -130,8 +138,12 @@ export class Fighter {
         return this.start('rush')
       }
     }
-    if (p.attack) return this.start(this.normal())
+    if (p.attack) return this.start(dropWait ? 'low' : this.normal())
     if (ground && p.down && b.bottom < groundY - 1) {
+      this.dropWait = 3
+    } else if (dropWait > 1) {
+      this.dropWait = dropWait - 1
+    } else if (dropWait) {
       this.drop = 12
       b.setVelocityY(100)
     }
@@ -151,6 +163,11 @@ export class Fighter {
     const ground = this.onGround
     if (dir & 4) return ground ? 'up' : 'upAir'
     if (dir & 8) return ground ? 'low' : 'downAir'
+    // 少し先に振り向いていても、横攻撃は元の向きで後ろに出す。
+    if (ground && this.pad.tick <= this.turnUntil && (!x || x === this.facing)) {
+      this.facing = -this.facing
+      return 'back'
+    }
     if (!x) return ground ? 'jab' : 'neutralAir'
     if (x === this.facing) return ground ? 'side' : 'frontAir'
     return ground ? 'back' : 'backAir'

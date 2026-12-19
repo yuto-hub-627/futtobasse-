@@ -211,10 +211,40 @@ test('ガード破壊、回避、ガードをつかんで殴り4方向に投げ�
   }
 })
 
-test('台は押した瞬間だけ降りる。空中ジャンプ・横必殺・空中回避は着地で戻る',()=>{
+test('振り向きから4フレーム以内は元の向きで後ろ技を出す',()=>{
+  for(const delay of [1,3,4,5]) for(const facing of [1,-1]){
+    const {a}=match()
+    a.facing=facing
+    const key=facing===1?'left':'right'
+    frame(a,key,key)
+    advance(a,delay-1,key)
+    frame(a,'attack',key)
+    assert.equal(a.attack.name,delay<=4?'back':'side')
+    assert.equal(a.facing,delay<=4?facing:-facing)
+  }
+})
+
+test('台で下を押したあと、攻撃・必殺・ジャンプで台降りを取り消す',()=>{
+  for(const [button,move] of [['attack','low'],['special','slam'],['jump',null]]){
+    const {a}=match()
+    a.body.bottom=platforms[0][1]-4
+    frame(a,'down','down')
+    advance(a,1,'down')
+    frame(a,button,'down')
+    if(move) assert.equal(a.attack.name,move)
+    else assert.ok(a.squat>0)
+    assert.equal(a.dropWait,0)
+    assert.equal(a.drop,0)
+  }
+})
+
+test('台は下を押し続けても一度だけ降りる。空中ジャンプ・横必殺・空中回避は着地で戻る',()=>{
   const {a}=match()
   a.body.bottom=platforms[0][1] - 4
   frame(a,'down','down')
+  advance(a,2,'down')
+  assert.equal(a.drop,0)
+  frame(a,'','down')
   assert.ok(a.drop>0)
   advance(a,15,'down')
   assert.equal(a.drop,0)
@@ -283,11 +313,13 @@ test('3台とも下入力で降りられ、島はすり抜けない',()=>{
     a.body.bottom=y-4
     a.body.center.x=x
     frame(a,'down','down')
+    advance(a,3)
     assert.ok(a.drop>0)
   }
   const {a}=match()
   a.body.bottom=groundY
   frame(a,'down','down')
+  advance(a,3)
   assert.equal(a.drop,0)
 })
 
