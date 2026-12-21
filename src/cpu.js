@@ -1,5 +1,5 @@
 import { actions } from './input.js'
-import { groundY, leftEdge, rightEdge, W } from './stage.js'
+import { groundY, leftEdge, rightEdge, platforms, W } from './stage.js'
 
 export const levels = [
   { name:'よわい', delay:25, miss:0.42, defend:0.03, chain:0.12, recover:16 },
@@ -9,6 +9,7 @@ export const levels = [
 const { left,right,up,down,jump,attack,special,guard } =
   Object.fromEntries(actions.map((name,i) => [name,1 << i]))
 const horizontal = x => x < 0 ? left : right
+const [west,east,top] = platforms
 
 export class Cpu {
   constructor(level, seed = Math.random()*2**32) {
@@ -27,6 +28,7 @@ export class Cpu {
     // 相手の画面上の状態だけを遅らせる。キー入力は参照しない。
     const a = other.attack
     this.history.push({ x:other.cx, y:other.cy, percent:other.percent, guard:other.guard,
+      onTop:other.onGround && Math.abs(other.body.bottom-top[1]) < 8,
       threat:a && a.frame < a.data.startup + a.data.active ? a : null })
     const target = this.history.length > this.level.delay ? this.history.shift() : null
     const held = this.choose(me,target)
@@ -34,6 +36,11 @@ export class Cpu {
   }
 
   choose(f,t) {
+    // 地面から上段へは二段ジャンプでも届かない。着地まで同じ中継先を狙う。
+    if (!t?.onTop || f.onGround || f.hitstun || f.ledge) this.stepX = null
+    if (t?.onTop && f.onGround && f.body.bottom >= groundY-1) {
+      this.stepX = (f.cx < W/2 ? west : east)[0]
+    }
     const l = this.level
     const inward = horizontal(W/2-f.cx)
     const margin = Math.min(f.cx-leftEdge,rightEdge-f.cx)
@@ -75,7 +82,17 @@ export class Cpu {
         return guard
       }
     }
+    if (this.stepX != null) {
+      const offset = this.stepX-f.cx
+      const steer = Math.abs(offset) > 5 ? horizontal(offset) : 0
+      return f.onGround && Math.abs(offset) < 55 ? jump | steer : steer
+    }
     if (f.onGround && dy > 32 && f.body.bottom < groundY-1) return down
+    // 横の台の内側から踏み切り、上段に向かって空中移動する。
+    if (t.onTop && f.onGround && dy < -40) {
+      const offset = top[0]-f.cx
+      return horizontal(offset) | (Math.abs(offset) <= 92 ? jump : 0)
+    }
     if (dy < -40 && d < 60 && (f.onGround || (vy >= 0 && f.airJumps))) return jump | toward
     if (d > 42 || Math.abs(dy)>40) {
       if (d > 85 && Math.abs(dy)<15 && facing && f.onGround && this.chance(0.015)) return special

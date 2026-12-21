@@ -98,3 +98,26 @@ test('左右の場外から空中ジャンプと上必殺技で島へ戻る',()=
     assert.ok(jumped && rose && a.onGround)
   }
 })
+
+const positions = [
+  ...platforms.map(([x,y],i)=>[['左台','右台','中央上段'][i],x,y-4]),
+  ['地面左端',leftEdge+8,groundY], ['地面右端',rightEdge-8,groundY],
+]
+for (const [name,x,y] of positions) {
+  levels.forEach(({name:level},i)=>test(level+'が'+name+'の静止した1Pに20秒以内に当てる',()=>{
+    const {scene,a,b} = match()
+    const cpu = new Cpu(i,42)
+    a.body.reset(x,y-14)
+    b.body.reset(W/2+islandWidth/5,groundY-32)
+    b.facing = -1
+    for (let tick=0;tick<20*60;tick++) {
+      scene.fighters.forEach(physics)
+      cpu.play(b,a)
+      a.update()
+      b.update()
+      scene.collisions()
+      if (a.percent > 0) return
+    }
+    assert.fail('20秒間ダメージなし')
+  }))
+}
