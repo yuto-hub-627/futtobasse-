@@ -1,3 +1,4 @@
+import { levels } from './cpu.js';
 import Phaser from 'phaser';
 import { Net } from './net.js';
 
@@ -37,24 +38,24 @@ export class TitleScene extends Phaser.Scene {
     const blue = this.add.sprite(W / 2 + 50, 182, 'snow-blue', frames.side0).setFlipX(true);
     this.tweens.add({ targets: [red, blue], y: '-=3', yoyo: true, repeat: -1, duration: 500 });
 
-    const title = this.add.text(W / 2, 70, 'フットバセ', {
+    const title = this.add.text(W / 2, 54, 'フットバセ', {
       fontFamily: 'DotGothic16', resolution: 4, fontSize: '44px', fontStyle: 'bold', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 5,
     }).setOrigin(0.5);
     this.tweens.add({ targets: title, scale: 1.04, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.inOut' });
-    this.add.text(W / 2, 108, 'ゆきだるま ふっとばし たいせん', { fontFamily: 'DotGothic16', resolution: 4, fontSize: '11px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5);
+    this.add.text(W / 2, 92, 'ゆきだるま ふっとばし たいせん', { fontFamily: 'DotGothic16', resolution: 4, fontSize: '11px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5);
 
     // メニュー
-    this.items = ['1台で対戦', '部屋を作る（オンライン）', '部屋に入る（オンライン）', 'キー設定'];
+    this.items = ['ひとりで（CPU と対戦）', '1台で対戦', '部屋を作る（オンライン）', '部屋に入る（オンライン）', 'キー設定'];
     this.cursor = 0;
-    this.menuTexts = this.items.map((t, i) => this.add.text(W / 2, 123 + i * 15, t, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5));
+    this.menuTexts = this.items.map((t, i) => this.add.text(W / 2, 108 + i * 15, t, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5));
     this.msg = this.add.text(W / 2, 128, '', { fontFamily: 'DotGothic16', resolution: 4, fontSize: '13px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2, align: 'center' }).setOrigin(0.5).setVisible(false);
     this.mode = 'menu';
     this.code = '';
-    this.drawMenu();
-    this.add.text(W / 2, 255, '上下で選択　Enter で決定　／　操作は「キー設定」で確認', {
+    this.footer = this.add.text(W / 2, 255, '', {
       fontFamily: 'DotGothic16', resolution: 4, fontSize: '9px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2,
     }).setOrigin(0.5);
 
+    this.drawMenu();
     this.panel = this.add.container(W / 2,H / 2).setDepth(5).setVisible(false);
     this.panel.add(this.add.rectangle(0,0,348,244,0x172947,0.98));
     this.rows = [];
@@ -75,8 +76,12 @@ export class TitleScene extends Phaser.Scene {
   }
 
   drawMenu() {
-    this.menuTexts.forEach((t, i) => t.setVisible(this.mode === 'menu').setText((i === this.cursor ? '▶ ' : '　') + this.items[i]).setColor(i === this.cursor ? '#ffe680' : '#ffffff'));
-    this.msg.setVisible(this.mode !== 'menu');
+    const cpu = this.mode === 'cpu';
+    const items = cpu ? levels.map(l => l.name) : this.items;
+    this.menuTexts.forEach((t, i) => t.setVisible((cpu || this.mode === 'menu') && i < items.length)
+      .setText((i === this.cursor ? '▶ ' : '　') + (items[i] || '')).setColor(i === this.cursor ? '#ffe680' : '#ffffff'));
+    this.msg.setVisible(!cpu && this.mode !== 'menu');
+    this.footer.setText(cpu ? 'CPU の強さ　上下で選択　Enter で決定　Esc でもどる' : '上下で選択　Enter で決定　／　操作は「キー設定」で確認');
   }
 
   showMsg(text) { this.msg.setText(text); this.drawMenu(); }
@@ -116,9 +121,15 @@ export class TitleScene extends Phaser.Scene {
       return this.drawSettings();
     }
     const k = e.key;
-    if (this.mode === 'menu') {
-      if (k === 'ArrowUp' || k === 'w' || k === 'W') this.cursor = (this.cursor + 3) % 4;
-      if (k === 'ArrowDown' || k === 's' || k === 'S') this.cursor = (this.cursor + 1) % 4;
+    if (this.mode === 'menu' || this.mode === 'cpu') {
+      const count = this.mode === 'cpu' ? levels.length : this.items.length;
+      if (k === 'Escape' && this.mode === 'cpu') {
+        this.mode = 'menu';
+        this.cursor = 0;
+        return this.drawMenu();
+      }
+      if (k === 'ArrowUp' || k === 'w' || k === 'W') this.cursor = (this.cursor + count - 1) % count;
+      if (k === 'ArrowDown' || k === 's' || k === 'S') this.cursor = (this.cursor + 1) % count;
       if (k === 'Enter' || k === ' ') return this.choose();
       return this.drawMenu();
     }
@@ -132,14 +143,20 @@ export class TitleScene extends Phaser.Scene {
   }
 
   choose() {
-    if (this.cursor === 3) {
+    if (this.mode === 'cpu') return this.scene.start('battle', { mode: 'cpu', level: this.cursor });
+    if (this.cursor === 0) {
+      this.mode = 'cpu';
+      this.cursor = 1;
+      return this.drawMenu();
+    }
+    if (this.cursor === 4) {
       this.mode = 'settings';
       this.row = this.player = 0;
       this.listening = false;
       return this.drawSettings();
     }
-    if (this.cursor === 0) return this.scene.start('battle', { mode: 'local' });
-    if (this.cursor === 1) return this.connect('host', String(Math.floor(1000 + Math.random() * 9000)));
+    if (this.cursor === 1) return this.scene.start('battle', { mode: 'local' });
+    if (this.cursor === 2) return this.connect('host', String(Math.floor(1000 + Math.random() * 9000)));
     this.mode = 'join'; this.code = '';
     this.showMsg('部屋コードを入れてください\n\n[ ____ ]\n\nEnter で入る　Esc でもどる');
   }
