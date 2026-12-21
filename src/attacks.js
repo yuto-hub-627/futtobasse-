@@ -25,13 +25,13 @@ export const combat = {
     const target = this.fighters.find(f => f !== owner)
     if (spent || target.immune || !target.body.enable ||
         Math.abs(target.cx-x) > (target.body.width+w)/2 ||
-        Math.abs(target.cy-y) > (target.body.height+h)/2) return false
+        Math.abs(target.hurtY-y) > (target.hurtHeight+h)/2) return false
     if (data === owner.stats.moves.grab) {
       if (target.ledge || target.heldBy) return false
       owner.grab(target)
     } else this.strike(owner,target,data,data.both ? Math.sign(target.cx-owner.cx) || dir : dir)
     const contact = (a,b,size) => Math.min(b+size/2,Math.max(b-size/2,a))
-    this.sparks.push([contact(x,target.cx,target.body.width),contact(y,target.cy,target.body.height),owner.skin,0])
+    this.sparks.push([contact(x,target.cx,target.body.width),contact(y,target.hurtY,target.hurtHeight),owner.skin,0])
     return true
   },
 

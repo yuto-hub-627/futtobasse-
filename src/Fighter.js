@@ -17,6 +17,7 @@ export class Fighter {
     this.body.setAllowGravity(true).setVelocity(0,0)
     this.attack = this.dodge = null
     this.guard = this.helpless = this.crouch = false
+    this.crouchDepth = 0
     this.running = 0
     this.turnUntil = this.dropWait = 0
     this.ledge = this.lastLedge = this.squat = this.drop = 0
@@ -40,6 +41,9 @@ export class Fighter {
 
   get cx() { return this.body.center.x }
   get cy() { return this.body.center.y }
+  // 床との接触は維持し、やられ判定だけ足元から縮める。
+  get hurtHeight() { return this.body.height - 11 * this.crouchDepth / 2 }
+  get hurtY() { return this.cy + (this.body.height - this.hurtHeight) / 2 }
   get onGround() { return this.body.blocked.down || this.body.touching.down }
   get immune() { return this.invincible > 0 || this.dodge?.safe > 0 }
   get barrier() { return this.guard ? 9 + 11 * this.shield / this.stats.shield : 0 }
@@ -290,7 +294,7 @@ export class Fighter {
     else if (this.dizzy) pose = 'dizzy'
     else if (this.holding) pose = this.pummel ? 'jab' : 'grab'
     else if (this.guard) pose = 'guard'
-    else if (this.dodge || this.squat || this.crouch) pose = 'crouch'
+    else if (this.dodge || this.squat) pose = 'squat'
     else if (a) {
       const {startup,active,recovery,pose:key,fall} = a.data
       const lag = a.frame - startup - active
@@ -302,6 +306,10 @@ export class Fighter {
     else if (this.helpless) pose = 'helpless'
     else if (!this.onGround) pose = this.body.velocity.y < 0 ? 'jump' : 'fall'
     else if (Math.abs(this.body.velocity.x)>10) pose = 'walk'+(Math.floor(t/6)%4)
+    if (pose.startsWith('idle') || pose.startsWith('walk')) {
+      this.crouchDepth = this.crouch ? Math.min(2,this.crouchDepth+1) : Math.max(0,this.crouchDepth-1)
+      if (this.crouchDepth) pose = this.crouchDepth === 2 ? 'crouch' : 'halfCrouch'
+    } else this.crouchDepth = 0
     const roll = a?.name === 'neutralAir' ? (a.frame-a.data.startup)/a.data.active : 0
     const spin = a?.data.spin || this.dodge?.type === 'roll'
     this.sprite.setFrame(frames[pose]).setFlipX(this.facing < 0)

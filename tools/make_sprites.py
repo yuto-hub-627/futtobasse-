@@ -21,14 +21,15 @@ def outline(img, col=BLACK):
         for x in range(w):
             if s[x,y][3]==0 and any(0<=x+dx<w and 0<=y+dy<h and s[x+dx,y+dy][3] for dx,dy in((1,0),(-1,0),(0,1),(0,-1))): d[x,y]=col
 
-def snowman(main, dark, bob=0, squash=0, back=(0,0), front=(0,0), lean=0, hurt=False, tail=0, hands=None):
+def snowman(main, dark, bob=0, squash=0, back=(0,0), front=(0,0), lean=0, hurt=False, tail=0, hands=None, dip=0):
     """右向き。back/front はグローブの位置（体の中心からのずれ）"""
     img=Image.new('RGBA',(FW+2*PAD,FH+2*PAD),CLEAR); p=img.load()
     bx, by = 16+lean+PAD, 29+bob+PAD
     if not hands: ell(p, bx-9+back[0], by-4+back[1], 3, 3, dark)  # 奥のグローブ
     ell(p, bx+1, by+squash, 9+squash, 8-squash, SHADE); ell(p, bx, by-1+squash, 8+squash, 7-squash, WHITE)
     hx, hy = bx+lean, by-13+squash
-    if hands and squash >= 3: hy += squash-2
+    if dip: hy += dip
+    elif hands and squash >= 3: hy += squash-2
     ell(p, hx+1, hy, 8, 7.5, SHADE); ell(p, hx+0.5, hy-0.5, 7.2, 6.8, WHITE)
     for x in range(int(hx-7), int(hx+9)): p[x,int(hy-5)]=main; p[x,int(hy-4)]=dark  # ハチマキ
     for i in range(4): p[int(hx-8-i//2), int(hy-4+i+tail*(i%2))]=main
@@ -46,7 +47,7 @@ def snowman(main, dark, bob=0, squash=0, back=(0,0), front=(0,0), lean=0, hurt=F
         # 攻撃中は奥の手も体の前に出す。手の座標は40角の左上基準。
         for i in range(6):
             y = int(hy-4+tail*i/5)
-            x = int(hx-7-i)
+            x = int(hx-7-i) if not dip else int(hx-7-min(i,3))
             p[x,y],p[x,y+1] = main,dark
         for (x,y),color in zip(hands,(dark,main)):
             ell(p,x+PAD,y+PAD,3.5,3.5,BLACK)
@@ -65,7 +66,7 @@ FRAMES = [  # 名前, 引数
  ('upper', {'front':(-2,-16),'bob':-1}),
  ('spike', {'front':(-2,8),'back':(-3,7)}),
  ('hurt', {'hurt':True,'front':(-6,-8),'back':(4,-9),'lean':-1}),
- ('crouch',dict(squash=4,front=(-2,4),back=(1,4))),
+ ('squat',dict(squash=4,front=(-2,4),back=(1,4))),
  ('sweep',dict(squash=3,lean=1,front=(8,6),back=(-4,8))),
  ('guard',dict(squash=2,front=(-3,-7),back=(2,-6))),
  ('grab',dict(lean=2,front=(7,-6),back=(24,5))),
@@ -118,8 +119,13 @@ for key, (_, poses) in MOTIONS.items():
         FRAMES.append((key+str(i),dict(lean=lean,squash=squash,bob=bob,
                                        hands=((x,y),(u,v)),tail=tail)))
 
+FRAMES.extend([
+    ('halfCrouch', dict(squash=2, dip=4, hands=((10,26),(26,24)), tail=5)),
+    ('crouch', dict(squash=4, dip=8, hands=((13,32),(26,30)), tail=8)),
+])
+
 def preview(strip):
-    grid = Image.new('RGBA',(560,40+84*len(MOTIONS)),BLACK)
+    grid = Image.new('RGBA',(560,40+84*(len(MOTIONS)+1)),BLACK)
     draw = ImageDraw.Draw(grid)
     font_path = 'C:/Windows/Fonts/YuGothB.ttc'
     japanese = os.path.exists(font_path)
@@ -128,12 +134,14 @@ def preview(strip):
     for i,label in enumerate(titles):
         draw.text((195+i*100,10),label,font=font,fill=SHADE)
     index = dict((name,i) for i,(name,_) in enumerate(FRAMES))
-    for row,(key,(label,_)) in enumerate(MOTIONS.items()):
+    rows = [(key,label,[key+str(i) for i in range(4)]) for key,(label,_) in MOTIONS.items()]
+    rows.append(('crouch','しゃがみ',['idle0','halfCrouch','crouch','halfCrouch']))
+    for row,(key,label,poses) in enumerate(rows):
         y = 40+84*row
         draw.rectangle((0,y,559,y+81),fill=(49,58,83,255) if row%2 else (40,48,71,255))
         draw.text((14,y+29),label if japanese else key,font=font,fill=WHITE)
         for i in range(4):
-            x = index[key+str(i)]*FW
+            x = index[poses[i]]*FW
             tile = strip.crop((x,0,x+FW,FH)).resize((80,80),Image.Resampling.NEAREST)
             grid.alpha_composite(tile,(180+i*100,y))
     grid.save(os.path.join(OUT,'..','..','docs','frames.png'))

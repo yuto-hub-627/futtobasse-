@@ -395,3 +395,25 @@ test('空中攻撃は着地で判定が消え、6フレーム後に動ける',()
   assert.equal(a.attack,null)
   assert.ok(a.body.velocity.x>0)
 })
+
+test('しゃがみは中間のコマを通り、足元を変えずに高い攻撃を避ける',()=>{
+  const {a,b,scene}=match()
+  scene.boxes=[]
+  scene.sparks=[]
+  scene.strike=()=>{}
+  const hit = y => scene.checkBox(a,{},b.cx,y,1,false,[0,0,4,4])
+  const feet=b.cy+b.body.height/2
+  frame(b,'down','down')
+  assert.equal(b.sprite.frame,frames.halfCrouch)
+  frame(b,'','down')
+  assert.equal(b.sprite.frame,frames.crouch)
+  assert.equal(b.hurtHeight,17)
+  assert.equal(b.hurtY+b.hurtHeight/2,feet)
+  assert.equal(hit(feet-24),false)
+  assert.equal(hit(feet-2),true)
+  frame(b)
+  assert.equal(b.sprite.frame,frames.halfCrouch)
+  frame(b)
+  assert.equal(b.hurtHeight,28)
+  assert.equal(hit(feet-24),true)
+})

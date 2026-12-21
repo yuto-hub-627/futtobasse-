@@ -12,7 +12,7 @@
   "upper": 10,
   "spike": 11,
   "hurt": 12,
-  "crouch": 13,
+  "squat": 13,
   "sweep": 14,
   "guard": 15,
   "grab": 16,
@@ -66,5 +66,7 @@
   "downAir0": 64,
   "downAir1": 65,
   "downAir2": 66,
-  "downAir3": 67
+  "downAir3": 67,
+  "halfCrouch": 68,
+  "crouch": 69
 }
