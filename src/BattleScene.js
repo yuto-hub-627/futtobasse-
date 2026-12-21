@@ -75,19 +75,44 @@ export class BattleScene extends Phaser.Scene {
       this.physics.add.collider(f.sprite, this.floats, null, () => !f.drop && f.body.velocity.y >= 0);
     }
 
-    this.add.text(4, 4, this.mode === 'local' ? '1P 赤　／　2P 青' : `部屋 ${this.net.code}　1P のキー設定`, { resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3 });
+    const label = this.add.text(4, 4, this.mode === 'local' ? '1P 赤　／　2P 青' : `部屋 ${this.net.code}　1P のキー設定`, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 });
     // 画面下の％とストック
+    const names = [];
     this.percentTexts = [];
     this.stockIcons = [];
     this.fighters.forEach((f, i) => {
       const x = W / 2 + (i === 0 ? -1 : 1) * W * 7 / 48;
-      this.add.text(x, H - 42, f.name, { resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 3 }).setOrigin(0.5);
-      this.percentTexts.push(this.add.text(x, H - 26, '', { resolution: 4, fontSize: '20px', color: '#ffffff', fontStyle: 'bold', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5));
+      names[i] = this.add.text(x, H - 42, f.name, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5);
+      this.percentTexts.push(this.add.text(x, H - 26, '', { fontFamily: 'DotGothic16', resolution: 4, fontSize: '20px', color: '#ffffff', fontStyle: 'bold', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5));
       this.stockIcons.push([0, 1, 2].map(n => this.add.image(x - 12 + n * 12, H - 8, 'snow-' + f.skin, 0).setScale(0.35).setCrop(4, 6, 32, 20)));
     });
-    this.timerText = this.add.text(W / 2, Math.round(H / 20), '', { resolution: 4, fontSize: '16px', fontStyle: 'bold', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5);
-    this.bigText = this.add.text(W / 2, H / 3, '', { resolution: 4, fontSize: '40px', fontStyle: 'bold', color: '#ffe680', stroke: '#1e1e2e', strokeThickness: 8 }).setOrigin(0.5).setDepth(10);
-    this.subText = this.add.text(W / 2, H / 3 + 40, '', { resolution: 4, fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 4 }).setOrigin(0.5).setDepth(10);
+    this.timerText = this.add.text(W / 2, Math.round(H / 20), '', { fontFamily: 'DotGothic16', resolution: 4, fontSize: '16px', fontStyle: 'bold', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5);
+    this.bigText = this.add.text(W / 2, H / 3, '', { fontFamily: 'DotGothic16', resolution: 4, fontSize: '40px', fontStyle: 'bold', color: '#ffe680', stroke: '#1e1e2e', strokeThickness: 5 }).setOrigin(0.5).setDepth(10);
+    this.subText = this.add.text(W / 2, H / 3 + 40, '', { fontFamily: 'DotGothic16', resolution: 4, fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5).setDepth(10);
+    this.subText.setBackgroundColor('rgba(15, 22, 42, 0.65)').setPadding(8, 3);
+    // HUD は別カメラで描き、画面の揺れから切り離す。
+    const hud = this.add.container(0, 0, [label, ...names, ...this.percentTexts,
+      ...this.stockIcons.flat(), this.timerText, this.bigText, this.subText]);
+    cam.ignore(hud);
+    const ui = this.cameras.add();
+    ui.ignore(this.children.list.filter(obj => obj !== hud));
+    const ignoreEffect = obj => ui.ignore(obj);
+    this.events.on('addedtoscene', ignoreEffect);
+    const layout = () => {
+      const { width, height } = this.scale;
+      const zoom = Math.min(width / W, height / H);
+      hud.setScale(zoom).setPosition((width - W * zoom) / 2, height - H * zoom);
+      label.setPosition(6 - hud.x / zoom, 6 - hud.y / zoom);
+      this.timerText.y = 20 - hud.y / zoom;
+      this.bigText.y = (height / 3 - hud.y) / zoom;
+      this.subText.y = this.bigText.y + 40;
+    };
+    layout();
+    this.scale.on('resize', layout);
+    this.events.once('shutdown', () => {
+      this.events.off('addedtoscene', ignoreEffect);
+      this.scale.off('resize', layout);
+    });
     this.hitlag = 0;
     this.timeLeft = GAME_SECONDS;
     this.physics.resume();
@@ -253,6 +278,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   drawHud() {
+    this.subText.setVisible(!!this.subText.text);
     const sec = Math.ceil(this.timeLeft);
     this.timerText.setText(`${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`).setColor(sec <= 10 ? '#ff6b5a' : '#ffffff');
     for (const [i, f] of this.fighters.entries()) {
