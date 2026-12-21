@@ -1,3 +1,4 @@
+import { Cpu, levels } from './cpu.js';
 import Phaser from 'phaser';
 import { Fighter } from './Fighter.js';
 import { Pad } from './input.js';
@@ -18,9 +19,10 @@ export class BattleScene extends Phaser.Scene {
     for (const c of ['red', 'blue']) this.load.spritesheet('snow-' + c, `assets/snow-${c}.png`, { frameWidth: 40, frameHeight: 40 });
   }
 
-  // data.mode: 'local'（1台）| 'host'（部屋を作った側・1P）| 'guest'（部屋に入った側・2P）
+  // data.mode: 'cpu'（ひとり）| 'local'（1台）| 'host'（部屋を作った側・1P）| 'guest'（部屋に入った側・2P）
   create(data = {}) {
     this.mode = data.mode || 'local';
+    this.cpu = this.mode === 'cpu' ? new Cpu(data.level) : null;
     this.net = data.net || null;
     this.data_ = data;
     this.outbox = []; // ホストからゲストへ送る演出
@@ -66,8 +68,8 @@ export class BattleScene extends Phaser.Scene {
     const keys2 = new Pad(this, this.mode === 'local' ? 1 : undefined);
     this.myKeys = keys1;
     this.fighters = [
-      new Fighter(this, W / 2 - islandWidth / 5, groundY - 32, 'red', keys1, this.mode === 'host' ? 'あなた' : '1P'),
-      new Fighter(this, W / 2 + islandWidth / 5, groundY - 32, 'blue', keys2, this.mode === 'guest' ? 'あなた' : '2P'),
+      new Fighter(this, W / 2 - islandWidth / 5, groundY - 32, 'red', keys1, this.cpu || this.mode === 'host' ? 'あなた' : '1P'),
+      new Fighter(this, W / 2 + islandWidth / 5, groundY - 32, 'blue', keys2, this.cpu ? 'CPU' : this.mode === 'guest' ? 'あなた' : '2P'),
     ];
     this.fighters[1].facing = -1; this.fighters[1].updateEye();
     for (const f of this.fighters) {
@@ -75,7 +77,7 @@ export class BattleScene extends Phaser.Scene {
       this.physics.add.collider(f.sprite, this.floats, null, () => !f.drop && f.body.velocity.y >= 0);
     }
 
-    const label = this.add.text(4, 4, this.mode === 'local' ? '1P 赤　／　2P 青' : `部屋 ${this.net.code}　1P のキー設定`, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 });
+    const label = this.add.text(4, 4, this.cpu ? `1P あなた　／　CPU ${levels[data.level].name}` : this.mode === 'local' ? '1P 赤　／　2P 青' : `部屋 ${this.net.code}　1P のキー設定`, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 });
     // 画面下の％とストック
     const names = [];
     this.percentTexts = [];
@@ -116,7 +118,7 @@ export class BattleScene extends Phaser.Scene {
     this.hitlag = 0;
     this.timeLeft = GAME_SECONDS;
     this.physics.resume();
-    if (this.mode !== 'local') this.setupNet();
+    if (this.mode === 'host' || this.mode === 'guest') this.setupNet();
     if (this.mode === 'guest') {
       for (const f of this.fighters) { f.frozen = true; f.body.enable = false; }
       this.state = 'countdown';
@@ -262,6 +264,7 @@ export class BattleScene extends Phaser.Scene {
       this.drawHud();
       return;
     }
+    if (this.cpu && this.state === 'playing') this.cpu.play(this.fighters[1], this.fighters[0]);
     for (const f of this.fighters) f.update();
     if (this.state === 'playing') {
       this.timeLeft -= this.game.loop.delta / 1000;
