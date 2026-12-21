@@ -1,10 +1,11 @@
-import { Cpu, levels } from './cpu.js';
+import { Cpu } from './cpu.js';
 import Phaser from 'phaser';
 import { Fighter } from './Fighter.js';
-import { Pad } from './input.js';
+import { colors, spawn, winnerOf, playBots } from './lobby.js';
+import { Pad, gamepadBits } from './input.js';
 import { combat } from './attacks.js';
 
-import { W, H, groundY, islandWidth, leftEdge, rightEdge, platforms } from './stage.js';
+import { W, H, groundY, leftEdge, rightEdge, platforms } from './stage.js';
 const GAME_SECONDS = 180;
 const BLAST = { left: -80, right: W + 80, top: -120, bottom: H + 60 }; // ここを越えたら場外
 
@@ -12,17 +13,15 @@ export class BattleScene extends Phaser.Scene {
   constructor() { super('battle'); }
 
   preload() {
-    for (const c of ['red','blue']) this.load.spritesheet('fx-'+c, `assets/fx-${c}.png`, { frameWidth:80, frameHeight:80 });
+    for (const c of Object.keys(colors)) this.load.spritesheet('fx-'+c, `assets/fx-${c}.png`, { frameWidth:80, frameHeight:80 });
     this.load.image('island', 'assets/island.png');
     this.load.image('platform', 'assets/platform.png');
     this.load.image('cloud', 'assets/cloud.png');
-    for (const c of ['red', 'blue']) this.load.spritesheet('snow-' + c, `assets/snow-${c}.png`, { frameWidth: 40, frameHeight: 40 });
   }
 
-  // data.mode: 'cpu'（ひとり）| 'local'（1台）| 'host'（部屋を作った側・1P）| 'guest'（部屋に入った側・2P）
+  // data.mode: 'local'（1台）| 'host'（部屋を作った側・1P）| 'guest'（部屋に入った側・2P）
   create(data = {}) {
     this.mode = data.mode || 'local';
-    this.cpu = this.mode === 'cpu' ? new Cpu(data.level) : null;
     this.net = data.net || null;
     this.data_ = data;
     this.outbox = []; // ホストからゲストへ送る演出
@@ -64,27 +63,33 @@ export class BattleScene extends Phaser.Scene {
     this.showHitbox = new URLSearchParams(location.search).get('hitbox') === '1';
     this.visuals = { shots:[], shields:[], boxes:[] };
     this.lastBits = this.snap = null;
-    const keys1 = new Pad(this, 0);
-    const keys2 = new Pad(this, this.mode === 'local' ? 1 : undefined);
-    this.myKeys = keys1;
-    this.fighters = [
-      new Fighter(this, W / 2 - islandWidth / 5, groundY - 32, 'red', keys1, this.cpu || this.mode === 'host' ? 'あなた' : '1P'),
-      new Fighter(this, W / 2 + islandWidth / 5, groundY - 32, 'blue', keys2, this.cpu ? 'CPU' : this.mode === 'guest' ? 'あなた' : '2P'),
+    const players = data.players ?? [
+      { skin:'red', keyboard:0, name:this.mode === 'host' ? 'あなた' : '1P' },
+      { skin:'blue', name:this.mode === 'guest' ? 'あなた' : '2P' },
     ];
-    this.fighters[1].facing = -1; this.fighters[1].updateEye();
+    this.fighters = players.map((p,i) => {
+      const [x,y] = spawn(i);
+      const f = new Fighter(this,x,y,p.skin,new Pad(this,p.keyboard),p.name);
+      if (p.type === 'cpu') f.cpu = new Cpu(p.level);
+      f.gamepad = p.pad;
+      if (x > W/2) { f.facing = -1; f.updateEye(); }
+      return f;
+    });
+    this.myKeys = this.fighters[0].pad;
     for (const f of this.fighters) {
       this.physics.add.collider(f.sprite, this.solids);
       this.physics.add.collider(f.sprite, this.floats, null, () => !f.drop && f.body.velocity.y >= 0);
     }
 
-    const label = this.add.text(4, 4, this.cpu ? `1P あなた　／　CPU ${levels[data.level].name}` : this.mode === 'local' ? '1P 赤　／　2P 青' : `部屋 ${this.net.code}　1P のキー設定`, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 });
+    const label = this.add.text(4, 4, this.mode === 'local' ? players.length + '人対戦' : `部屋 ${this.net.code}　1P のキー設定`, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 });
     // 画面下の％とストック
     const names = [];
     this.percentTexts = [];
     this.stockIcons = [];
     this.fighters.forEach((f, i) => {
-      const x = W / 2 + (i === 0 ? -1 : 1) * W * 7 / 48;
+      const x = this.net ? W / 2 + (i === 0 ? -1 : 1) * W * 7 / 48 : W * (i + 0.5) / players.length;
       names[i] = this.add.text(x, H - 42, f.name, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '10px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5);
+      if (!this.net) names[i].setColor(colors[f.skin]);
       this.percentTexts.push(this.add.text(x, H - 26, '', { fontFamily: 'DotGothic16', resolution: 4, fontSize: '20px', color: '#ffffff', fontStyle: 'bold', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5));
       this.stockIcons.push([0, 1, 2].map(n => this.add.image(x - 12 + n * 12, H - 8, 'snow-' + f.skin, 0).setScale(0.35).setCrop(4, 6, 32, 20)));
     });
@@ -104,6 +109,11 @@ export class BattleScene extends Phaser.Scene {
       const { width, height } = this.scale;
       const zoom = Math.min(width / W, height / H);
       hud.setScale(zoom).setPosition((width - W * zoom) / 2, height - H * zoom);
+      if (!this.net) names.forEach((name,i) => {
+        const x = (width*(i+0.5)/names.length-hud.x)/zoom;
+        name.x = this.percentTexts[i].x = x;
+        this.stockIcons[i].forEach((icon,j) => icon.x = x+(j-1)*12);
+      });
       label.setPosition(6 - hud.x / zoom, 6 - hud.y / zoom);
       this.timerText.y = 20 - hud.y / zoom;
       this.bigText.y = (height / 3 - hud.y) / zoom;
@@ -156,7 +166,7 @@ export class BattleScene extends Phaser.Scene {
     if (e.t === 'shake') this.cameras.main.shake(e.d, e.i);
     if (e.t === 'ko') {
       for (let i = 0; i < 14; i++) {
-        const p = this.add.rectangle(e.x, e.y, 4, 4, i % 2 ? 0xffffff : (e.skin === 'red' ? 0xe23c3c : 0x3c78e6)).setDepth(8);
+        const p = this.add.rectangle(e.x, e.y, 4, 4, i % 2 ? 0xffffff : parseInt(colors[e.skin].slice(1),16)).setDepth(8);
         const a = Math.random() * Math.PI * 2, d = 30 + Math.random() * 50;
         this.tweens.add({ targets: p, x: e.x + Math.cos(a) * d, y: e.y + Math.sin(a) * d, alpha: 0, duration: 500, onComplete: () => p.destroy() });
       }
@@ -231,7 +241,6 @@ export class BattleScene extends Phaser.Scene {
     f.stocks--;
     if (f.stocks <= 0) {
       f.sprite.setVisible(false); f.frozen = true; f.body.enable = false;
-      this.finish();
     } else f.respawn();
   }
 
@@ -239,13 +248,11 @@ export class BattleScene extends Phaser.Scene {
     if (this.state === 'result') return;
     this.state = 'result';
     for (const f of this.fighters) f.frozen = true;
-    const [a, b] = this.fighters;
-    let winner = null;
-    if (a.stocks !== b.stocks) winner = a.stocks > b.stocks ? a : b;
-    else if (a.percent !== b.percent) winner = a.percent < b.percent ? a : b;
+    const winner = winnerOf(this.fighters);
     this.bigText.setAlpha(1).setText(this.timeLeft <= 0 ? 'TIME UP' : 'GAME SET');
     this.time.delayedCall(1200, () => {
-      this.bigText.setText(winner ? `${winner.name} の勝ち！` : '引き分け').setColor(winner ? (winner.skin === 'red' ? '#ff8a7a' : '#8ab8ff') : '#ffe680');
+      const winColor = this.net ? (winner?.skin === 'red' ? '#ff8a7a' : '#8ab8ff') : colors[winner?.skin];
+      this.bigText.setText(winner ? `${winner.name} の勝ち！` : '引き分け').setColor(winner ? winColor : '#ffe680');
       this.subText.setText('Enter でもう一度　／　Esc でタイトル');
       if (this.state !== 'result') return;
       this.input.keyboard.once('keydown-ENTER', () => { if (this.state !== 'result') return; this.net?.send({ t: 'restart' }); this.scene.restart(this.data_); });
@@ -264,7 +271,12 @@ export class BattleScene extends Phaser.Scene {
       this.drawHud();
       return;
     }
-    if (this.cpu && this.state === 'playing') this.cpu.play(this.fighters[1], this.fighters[0]);
+    for (const f of this.fighters) {
+      if (f.gamepad === undefined) continue;
+      const bits = gamepadBits(this.input.gamepad?.getPad(f.gamepad));
+      f.pad.receive(bits,bits & ~f.pad.held);
+    }
+    if (this.state === 'playing') playBots(this.fighters);
     for (const f of this.fighters) f.update();
     if (this.state === 'playing') {
       this.timeLeft -= this.game.loop.delta / 1000;
@@ -277,6 +289,7 @@ export class BattleScene extends Phaser.Scene {
       const x = f.cx, y = f.cy;
       if (f.body.enable && (x < BLAST.left || x > BLAST.right || y < BLAST.top || y > BLAST.bottom)) this.ko(f);
     }
+    if (this.fighters.filter(f => f.stocks > 0).length <= 1) this.finish();
     this.drawHud();
   }
 

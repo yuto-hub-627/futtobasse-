@@ -1,3 +1,4 @@
+import { colors } from './lobby.js'
 import frames from './characters/frames.json' with { type: 'json' }
 
 export const combat = {
@@ -22,12 +23,15 @@ export const combat = {
     x += dx*dir
     y += dy
     this.boxes.push([x,y,w,h])
-    const target = this.fighters.find(f => f !== owner)
-    if (spent || target.immune || !target.body.enable ||
-        Math.abs(target.cx-x) > (target.body.width+w)/2 ||
-        Math.abs(target.hurtY-y) > (target.hurtHeight+h)/2) return false
-    if (data === owner.stats.moves.grab) {
-      if (target.ledge || target.heldBy) return false
+    if (spent) return false
+    const grab = data === owner.stats.moves.grab
+    const target = this.fighters.find(f => f !== owner && f.body.enable && !f.immune &&
+      !(grab && (f.ledge || f.heldBy)) &&
+      Math.abs(f.cx-x) <= (f.body.width+w)/2 &&
+      Math.abs(f.hurtY-y) <= (f.hurtHeight+h)/2)
+    if (!target) return false
+    if (grab) {
+      target.release()
       owner.grab(target)
     } else this.strike(owner,target,data,data.both ? Math.sign(target.cx-owner.cx) || dir : dir)
     const contact = (a,b,size) => Math.min(b+size/2,Math.max(b-size/2,a))
@@ -40,6 +44,7 @@ export const combat = {
     this.sparks = (this.sparks ?? []).filter(s => ++s[3] < 4)
     const flashes = []
     for (const f of this.fighters) {
+      if (!f.body.enable) continue
       const a = f.attack, m = a?.data
       if (m?.reach) {
         const tick = a.frame - m.startup
@@ -60,7 +65,7 @@ export const combat = {
     })
     for (const [x,y,skin,t] of this.sparks) flashes.push([x,y,skin,48+t,1])
     this.drawCombat(this.shots.map(s => [s.x,s.y,s.owner.skin,s.data.pose,s.dir]),
-      this.fighters.map(f => [f.cx,f.cy,f.barrier]),this.boxes,flashes)
+      this.fighters.map(f => [f.cx,f.cy,f.body.enable ? f.barrier : 0]),this.boxes,flashes)
   },
 
   drawCombat(shots, shields, boxes, flashes = []) {
@@ -68,7 +73,7 @@ export const combat = {
     const g = this.effects.clear()
     shields.forEach(([x,y,r],i) => {
       if (!r) return
-      g.fillStyle(i ? 0x328fff : 0xff5050,0.4).fillCircle(x,y,r)
+      g.fillStyle(this.net ? (i ? 0x328fff : 0xff5050) : parseInt(colors[this.fighters[i].skin].slice(1),16),0.4).fillCircle(x,y,r)
       g.lineStyle(1,0xffffff,0.9).strokeCircle(x,y,r)
     })
     this.projectiles.forEach(sp => sp.setVisible(false))

@@ -1,4 +1,4 @@
-import { levels } from './cpu.js';
+import { colors } from './lobby.js';
 import Phaser from 'phaser';
 import { Net } from './net.js';
 
@@ -16,7 +16,7 @@ export class TitleScene extends Phaser.Scene {
     this.load.image('island', 'assets/island.png');
     this.load.image('platform', 'assets/platform.png');
     this.load.image('cloud', 'assets/cloud.png');
-    for (const c of ['red', 'blue']) this.load.spritesheet('snow-' + c, `assets/snow-${c}.png`, { frameWidth: 40, frameHeight: 40 });
+    for (const c of Object.keys(colors)) this.load.spritesheet('snow-' + c, `assets/snow-${c}.png`, { frameWidth: 40, frameHeight: 40 });
   }
 
   create() {
@@ -45,9 +45,14 @@ export class TitleScene extends Phaser.Scene {
     this.add.text(W / 2, 92, 'ゆきだるま ふっとばし たいせん', { fontFamily: 'DotGothic16', resolution: 4, fontSize: '11px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5);
 
     // メニュー
-    this.items = ['ひとりで（CPU と対戦）', '1台で対戦', '部屋を作る（オンライン）', '部屋に入る（オンライン）', 'キー設定'];
+    this.items = ['1台のパソコンで', '複数台のパソコンで', 'キー設定'];
     this.cursor = 0;
-    this.menuTexts = this.items.map((t, i) => this.add.text(W / 2, 108 + i * 15, t, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5));
+    this.menuTexts = this.items.map((t, i) => this.add.text(W / 2, 116 + i * 19, t, { fontFamily: 'DotGothic16', resolution: 4, fontSize: '12px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2 }).setOrigin(0.5)
+      .setInteractive({useHandCursor:true}).on('pointerdown', () => {
+        if (this.mode !== 'menu' && this.mode !== 'online') return;
+        this.cursor = i;
+        this.choose();
+      }));
     this.msg = this.add.text(W / 2, 128, '', { fontFamily: 'DotGothic16', resolution: 4, fontSize: '13px', color: '#ffffff', stroke: '#1e1e2e', strokeThickness: 2, align: 'center' }).setOrigin(0.5).setVisible(false);
     this.mode = 'menu';
     this.code = '';
@@ -76,12 +81,12 @@ export class TitleScene extends Phaser.Scene {
   }
 
   drawMenu() {
-    const cpu = this.mode === 'cpu';
-    const items = cpu ? levels.map(l => l.name) : this.items;
-    this.menuTexts.forEach((t, i) => t.setVisible((cpu || this.mode === 'menu') && i < items.length)
+    const online = this.mode === 'online';
+    const items = online ? ['部屋を作る','部屋に入る'] : this.items;
+    this.menuTexts.forEach((t, i) => t.setVisible((online || this.mode === 'menu') && i < items.length)
       .setText((i === this.cursor ? '▶ ' : '　') + (items[i] || '')).setColor(i === this.cursor ? '#ffe680' : '#ffffff'));
-    this.msg.setVisible(!cpu && this.mode !== 'menu');
-    this.footer.setText(cpu ? 'CPU の強さ　上下で選択　Enter で決定　Esc でもどる' : '上下で選択　Enter で決定　／　操作は「キー設定」で確認');
+    this.msg.setVisible(!online && this.mode !== 'menu');
+    this.footer.setText(online ? 'オンライン（2人）　上下で選択　Enter で決定　Esc でもどる' : '上下で選択　Enter で決定　／　操作は「キー設定」で確認');
   }
 
   showMsg(text) { this.msg.setText(text); this.drawMenu(); }
@@ -121,9 +126,9 @@ export class TitleScene extends Phaser.Scene {
       return this.drawSettings();
     }
     const k = e.key;
-    if (this.mode === 'menu' || this.mode === 'cpu') {
-      const count = this.mode === 'cpu' ? levels.length : this.items.length;
-      if (k === 'Escape' && this.mode === 'cpu') {
+    if (this.mode === 'menu' || this.mode === 'online') {
+      const count = this.mode === 'online' ? 2 : this.items.length;
+      if (k === 'Escape' && this.mode === 'online') {
         this.mode = 'menu';
         this.cursor = 0;
         return this.drawMenu();
@@ -143,20 +148,19 @@ export class TitleScene extends Phaser.Scene {
   }
 
   choose() {
-    if (this.mode === 'cpu') return this.scene.start('battle', { mode: 'cpu', level: this.cursor });
-    if (this.cursor === 0) {
-      this.mode = 'cpu';
-      this.cursor = 1;
-      return this.drawMenu();
-    }
-    if (this.cursor === 4) {
+    if (this.mode === 'menu') {
+      if (this.cursor === 0) return this.scene.start('lobby');
+      if (this.cursor === 1) {
+        this.mode = 'online';
+        this.cursor = 0;
+        return this.drawMenu();
+      }
       this.mode = 'settings';
       this.row = this.player = 0;
       this.listening = false;
       return this.drawSettings();
     }
-    if (this.cursor === 1) return this.scene.start('battle', { mode: 'local' });
-    if (this.cursor === 2) return this.connect('host', String(Math.floor(1000 + Math.random() * 9000)));
+    if (this.cursor === 0) return this.connect('host', String(Math.floor(1000 + Math.random() * 9000)));
     this.mode = 'join'; this.code = '';
     this.showMsg('部屋コードを入れてください\n\n[ ____ ]\n\nEnter で入る　Esc でもどる');
   }

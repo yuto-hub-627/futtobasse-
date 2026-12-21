@@ -4,6 +4,10 @@ import { Cpu, levels } from '../src/cpu.js'
 import { W,H,groundY,leftEdge,rightEdge,platforms,islandWidth } from '../src/stage.js'
 import { match } from './match.js'
 
+import { Lobby, newSlots, roster, canStart, spawn, playBots, winnerOf } from '../src/lobby.js'
+import { Fighter } from '../src/Fighter.js'
+import { Pad, gamepadBits } from '../src/input.js'
+
 // 60Hz。台画像は72×8、上面の判定幅は70。
 const floors = [[leftEdge,rightEdge,groundY],...platforms.map(([x,y])=>[x-35,x+35,y-4])]
 function physics(f) {
@@ -121,3 +125,100 @@ for (const [name,x,y] of positions) {
     assert.fail('20秒間ダメージなし')
   }))
 }
+
+
+test('0人・1人では開始不可、人2人とCPU3体なら開始できる',()=>{
+  const slots = newSlots()
+  assert.equal(canStart([]),false)
+  assert.equal(canStart(roster(slots,[])),false)
+  slots[1].type = 'human'
+  for (const s of slots.slice(2,5)) s.type = 'cpu'
+  const players = roster(slots,[])
+  assert.deepEqual(players.map(p=>p.name),['1P','2P','CPU','CPU','CPU'])
+  assert.deepEqual(players.slice(0,2).map(p=>p.keyboard),[0,1])
+  assert.ok(canStart(players))
+})
+
+test('3人目からパッドを接続順に使用し、切断時は入力を解除',()=>{
+  const slots = newSlots()
+  for (const s of slots.slice(0,4)) s.type = 'human'
+  assert.equal(canStart(roster(slots,[3])),false)
+  assert.deepEqual(roster(slots,[3,0]).slice(2).map(p=>p.pad),[3,0])
+  const pad = {connected:true,leftStick:{x:-1,y:0},down:true,A:true,B:true,X:true,R1:true}
+  assert.equal(gamepadBits(pad),249)
+  assert.equal(gamepadBits({...pad,connected:false}),0)
+})
+
+test('残機優先、同数なら低い％、完全同点は引き分け',()=>{
+  const a = {stocks:1,percent:0}, b = {stocks:2,percent:90}, c = {stocks:2,percent:45}
+  assert.equal(winnerOf([a,b,c]),c)
+  assert.equal(winnerOf([a,b,c,{...c}]),null)
+  assert.equal(winnerOf([a,{stocks:0,percent:0}]),a)
+})
+
+test('CPU8体で3分間の対戦を進めて勝者を決める',()=>{
+  const {scene} = match()
+  const slots = newSlots()
+  for (const s of slots) s.type = 'cpu'
+  scene.fighters = roster(slots,[]).map((p,i)=>{
+    const f = new Fighter(scene,...spawn(i),p.skin,new Pad(),p.name)
+    f.cpu = new Cpu(p.level,42+i)
+    return f
+  })
+  let seed = 42
+  const random = () => (seed = (Math.imul(1664525,seed)+1013904223)>>>0)/2**32
+  for (let tick=0;tick<180*60;tick++) {
+    if (scene.hitlag) { scene.hitlag--; continue }
+    const alive = scene.fighters.filter(f=>f.stocks)
+    if (alive.length <= 1) break
+    alive.forEach(physics)
+    playBots(scene.fighters,random)
+    for (const f of alive) {
+      assert.ok(f.target.stocks && f.target !== f)
+      f.update()
+    }
+    scene.collisions()
+    for (const f of alive) {
+      assert.ok(Number.isFinite(f.cx+f.cy))
+      if (f.cx < -80 || f.cx > W+80 || f.cy < -120 || f.cy > H+60) {
+        f.release()
+        if (--f.stocks) f.respawn()
+        else f.body.enable = false
+      }
+    }
+  }
+  assert.ok(winnerOf(scene.fighters))
+})
+
+test('ロビーの枠と強さを切り替え、CPUだけで開始できる',()=>{
+  let started
+  const lobby = new Lobby(players=>{ started = players },()=>{})
+  lobby.activate(10)
+  assert.equal(started,undefined)
+  lobby.activate(2)
+  assert.equal(lobby.slots[0].type,'cpu')
+  lobby.activate(2)
+  assert.equal(lobby.slots[0].type,'empty')
+  lobby.activate(2)
+  assert.equal(lobby.slots[0].type,'human')
+  lobby.activate(0)
+  lobby.activate(4)
+  assert.equal(lobby.hint,2)
+  lobby.activate(4)
+  assert.equal(lobby.slots[2].type,'cpu')
+  lobby.activate(2)
+  lobby.activate(3)
+  lobby.strength(0)
+  for (let i=0;i<5;i++) lobby.activate(1)
+  lobby.activate(10)
+  assert.equal(started.length,8)
+  assert.ok(started.every(p=>p.type==='cpu'))
+  assert.deepEqual(started.map(p=>p.level),[2,1,1,1,1,1,1,1])
+})
+
+test('人2人とCPU3体を追加ボタンから試合に渡す',()=>{
+  let started
+  const lobby = new Lobby(players=>{ started = players },()=>{})
+  for (const id of [0,1,1,1,10]) lobby.activate(id)
+  assert.deepEqual(started.map(p=>p.name),['1P','2P','CPU','CPU','CPU'])
+})

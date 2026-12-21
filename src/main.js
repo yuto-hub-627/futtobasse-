@@ -1,3 +1,4 @@
+import { LobbyScene } from './LobbyScene.js';
 import Phaser from 'phaser';
 import { TitleScene } from './TitleScene.js';
 import { BattleScene } from './BattleScene.js';
@@ -13,6 +14,7 @@ document.fonts.load('16px DotGothic16', 'フットバセ').then(() => {
     backgroundColor: '#2b3a55',
     physics: { default: 'arcade', arcade: { gravity: { y: 900 }, debug: false } },
     scale: { mode: Phaser.Scale.EXPAND, autoCenter: Phaser.Scale.CENTER_BOTH },
-    scene: [TitleScene, BattleScene],
+    input: { gamepad: true },
+    scene: [TitleScene, LobbyScene, BattleScene],
   });
 });

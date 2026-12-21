@@ -224,13 +224,22 @@ def effect_pixels(key, frame, edge):
     alpha = (255,255,220,115)[frame]
     return {(x+40,y+40):(*c[:3],alpha) for (x,y),c in (border | ink).items()}
 
+EXTRA = {
+    'yellow': ((255,211,43), (184,129,14)),
+    'green': ((44,197,102), (17,119,68)),
+    'orange': ((255,132,27), (181,70,10)),
+    'cyan': ((38,213,239), (12,132,176)),
+    'purple': ((150,86,230), (85,41,156)),
+    'pink': ((255,104,180), (186,39,116)),
+}
+
 def effects():
     grid = Image.new('RGBA',(800,80*len(MOTIONS)),BLACK)
     draw = ImageDraw.Draw(grid)
     font_path = 'C:/Windows/Fonts/YuGothB.ttc'
     japanese = os.path.exists(font_path)
     font = ImageFont.truetype(font_path,16) if japanese else ImageFont.load_default()
-    for team,(skin,edge) in enumerate([('red',(223,47,70)),('blue',(30,102,230))]):
+    for team,(skin,edge) in enumerate([('red',(223,47,70)),('blue',(30,102,230))] + [(k,v[0]) for k,v in EXTRA.items()]):
         strip = Image.open(os.path.join(OUT,'snow-'+skin+'.png'))
         sheet = Image.new('RGBA',(320,1040),CLEAR)
         for row,key in enumerate([*MOTIONS,'charge','spark']):
@@ -239,7 +248,7 @@ def effects():
                 for pos,color in effect_pixels(key,i,edge).items():
                     tile.putpixel(pos,color)
                 sheet.alpha_composite(tile,(i*80,row*80))
-                if key not in MOTIONS: continue
+                if team >= 2 or key not in MOTIONS: continue
                 x,y = 160+team*320+i*80,row*80
                 if not team and not i:
                     draw.rectangle((0,y,799,y+78),fill=(49,58,83) if row%2 else (40,48,71))
@@ -275,6 +284,8 @@ def stage():
 
 if __name__=='__main__':
     os.makedirs(OUT, exist_ok=True)
+    for skin,(main,dark) in EXTRA.items():
+        sheet((*main,255),(*dark,255),'snow-'+skin+'.png')
     sheet((226,60,60,255),(160,30,40,255),'snow-red.png')
     sheet((60,120,230,255),(30,70,160,255),'snow-blue.png')
     with open(os.path.join(OUT,'..','..','src','characters','frames.json'),'w',encoding='utf8') as f:
