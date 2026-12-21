@@ -82,3 +82,12 @@ export class Pad {
   age(name) { return this.tick - (this.last[name] ?? -Infinity) }
   get x() { return Number(this.active('right')) - Number(this.active('left')) }
 }
+
+export function gamepadBits(pad) {
+  if (!pad?.connected) return 0
+  const {x,y} = pad.leftStick
+  return (pad.left || x < -0.4 ? 1 : 0) | (pad.right || x > 0.4 ? 2 : 0) |
+    (pad.up || y < -0.4 ? 4 : 0) | (pad.down || y > 0.4 ? 8 : 0) |
+    (pad.A ? 16 : 0) | (pad.B ? 32 : 0) | (pad.X ? 64 : 0) |
+    (pad.L1 || pad.R1 ? 128 : 0)
+}
